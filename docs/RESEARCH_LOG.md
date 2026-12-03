@@ -862,3 +862,19 @@ Whole account (4 markets + Darvas at 2/3/4% risk, price only and with the USD-JP
 markup; 55/10, 55/20, 20/10): baseline avg month 5.05 / 7.03 / 11.65, reshuffled typical 5.24. Every
 one of 18 variants is lower in 2024-25 and 2026, nearly all lower in 2021-23 and deeper there (e.g.
 55/10 at 4%: 5.10 / 6.36 / 11.13, DD -19.7 vs -17.7; reshuffled 5.06). 0 of 18 pass.
+
+## Dec 3 2026 - Smart exits on the intraday strategies (run_smart_exit.py): rejected
+
+Close a trade when the market says the move is done (only while in profit; never later than
+the live exits). Live engine, real strategies, R at 1% risk, 2021-23 / 2024-25 histdata, 2026 broker.
+Rules: give-back (best open profit >= 1 / 1.5R, then back to 50% / 33% of it), stall (>= 0.5 / 1R
+and no new best for 1 / 2 / 4 h), strong reversal candle (body >= 1 / 1.5 x candle ATR), RSI(14)
+falling back from 70 / 80, take profit at +1R, half at +1R. 18 rules x EURUSD / GBPUSD / USDJPY.
+Pass = more total R than the live exits in ALL three periods.
+* 1 of 54 passes: GBPUSD give-back 1.5R / 50% (+1.7 / +0.6 / +1.2R from 14 exits in 5 years).
+  Its neighbours fail (1.5R / 33%: -0.3R 2024-25; 1.0R / 50%: -2.9R), the same rule loses on EURUSD
+  and costs USDJPY -1.9 / -7.2 / -1.4R. One pass in 54 is what chance gives: not adopted.
+* USDJPY is hurt by every rule (e.g. take profit at +1R: -21.0 / -5.5 / -13.5R; RSI 70: -10.0R
+  2021-23): its profit comes from the few days that run all the way to 21:00.
+* Stall / RSI / reversal exits fire often (30-160 times) and mostly cut winners that were pausing.
+Verdict: the live exits stay (London: 2R target + 16:00 / 20:00; USDJPY: breakeven at +1R, 21:00).
