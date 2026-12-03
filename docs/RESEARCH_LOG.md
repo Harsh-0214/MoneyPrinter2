@@ -878,3 +878,28 @@ Pass = more total R than the live exits in ALL three periods.
   2021-23): its profit comes from the few days that run all the way to 21:00.
 * Stall / RSI / reversal exits fire often (30-160 times) and mostly cut winners that were pausing.
 Verdict: the live exits stay (London: 2R target + 16:00 / 20:00; USDJPY: breakeven at +1R, 21:00).
+
+## Dec 3 2026 - Gold trend sized by volatility (`run_gold_vol.py`): not adopted
+
+Found by slicing the 2021-25 trades (~150 slices, so expect ~7 false positives): gold entries
+when daily ATR/close ranked in the bottom third of the past year averaged +1.45R (44 trades),
+top third +0.08R (31). Simple 2006-20 daily Donchian showed the same order (+0.51 / +0.03R).
+Whole account (4 markets, replay + risk brake, MC 500), avg month 2021-23 / 2024-25 / 2026:
+
+| variant              | month %            | max DD %             | MC typical | pass |
+|----------------------|--------------------|----------------------|------------|------|
+| baseline             | 5.05 / 7.03 / 11.65 | -17.7 / -20.6 / -12.7 | 5.28      |      |
+| skip top third       | 5.06 / 7.11 / 12.06 | -17.9 / -20.6 / -12.7 | 5.24      | yes  |
+| half top third       | 4.80 / 7.01 / 11.86 | -18.2 / -20.6 / -12.7 | 5.42      | no   |
+| skip top fifth       | 4.90 / 6.71 / 12.06 | -17.7 / -20.6 / -12.7 | 5.14      | no   |
+| half top fifth       | 4.82 / 6.81 / 11.86 | -17.7 / -20.6 / -12.7 | 5.31      | no   |
+| x1.5 bottom third    | 5.37 / 7.34 / 11.65 | -18.2 / -20.6 / -12.7 | 5.62      | no (2026 tie) |
+| x1.5 low, half high  | 5.14 / 7.31 / 11.86 | -18.0 / -20.6 / -12.7 | 5.76      | yes  |
+
+Independent check, real engine on broker gold H1 2018-20 (never used): low +0.51R (17), mid
++0.76R (25), high +0.13R (17); baseline 30.1R, skip top third 27.8R, x1.5 low/half high 33.3R.
+Verdict: skipping volatile entries throws away profitable trades out of sample (both "skip" and
+"half" lose R in 2018-20); the 2026 gains of the passing rows come from shrinking one -1R March
+trade. Upsizing quiet entries helps in and out of sample (+4R in 2018-20) but is small
+(+0.1-0.3%/month), the low/mid order flipped in 2018-20, and it pushes gold risk to 6% per trade
+on the market that already makes ~3/4 of the profit. Live rules unchanged.
