@@ -5,18 +5,25 @@ Method for every test: real spreads + slippage, histdata M1 2021-2025, and 2026 
 that no setting was ever tuned on. Strategy ideas are judged on 2021-23, then once on
 2024-25 / 2026; a fix that only works on the data it was found on is rejected.
 
-## Live portfolio (Nov 2026)
+## Live portfolio (Dec 2026)
 
 | Bot | Strategy | Candles | Notes |
 |---|---|---|---|
 | EURUSD | London Sweep + Breakout | 15 min | Breakout exits 20:00 London |
 | GBPUSD | London Sweep + Breakout, daily RSI-2 pullback | 5 min / 1 h | Pullback stop 1.5x ATR |
-| XAUUSD | Donchian trend 55d + 20d, each with a +0.5R add-on | 1 h | Trailing stops, no target |
-| USDJPY | Volatility breakout (Larry Williams), k 0.9 | 15 min | Entries 05:00-12:00 London, breakeven at +1R, a second try after a same-day stop-out (Nov 13 2026) |
+| XAUUSD | Donchian trend 55d + 20d, each with a +0.5R add-on | 1 h | Trailing stops, no target, buy-only |
+| USDJPY | Volatility breakout (Larry Williams), k 0.9, both directions | 15 min | Entries 05:00-12:00 London, breakeven at +1R, a second try after a same-day stop-out |
 
-Risk: 3% per trade on real equity (compounding), risk brake 3% -> 2% / 1% / 0.5% at
--8% / -15% / -20% from the peak, no new trades at -28%, margin use capped at 70%.
-Portfolio sim (margin + brake): 2021-25 avg ~4.9%/month, max DD ~-21%; 2026 ~7.5%/month.
+SPX500 (IBS) ran in dry-run Nov 18 - Dec 3 2026 and was removed to keep 4 markets.
+Risk: 4% per trade on real equity (compounding), risk brake to 2% / 1% / 0.5% at -8% / -15% /
+-20% from the peak, no new trades at -28%, open risk capped at 12%, margin use at 70%.
+Whole-account sim (margin + brake), avg month / max DD: 2021-23 5.05% / -17.7%,
+2024-25 7.03% / -20.6%, 2026 11.65% / -12.7%.
+
+**Dec 3 2026 cleanup:** the research scripts named in this log (`run_*.py` other than the live and
+backtest tools, `fetch_mt5_more/extra/stocks.py`, `fetch_cot.py`, `stochlab/`, ...) and their
+`results/` files were removed from the folder. The code is in git history:
+`git checkout 7fcaa54 -- <file>`.
 
 ## Kept (improved results on both periods)
 
