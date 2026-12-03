@@ -852,3 +852,13 @@ Pass (fixed before the run, round-3 verdict at 1x costs + net positive 2021-26 a
   Close cousins of daily Donchian trend, already rejected on FX majors.
 Verdict: nothing new. The forex edges that work here are the ones already live: London
 breakout / sweep (session-open order flow) and the USDJPY volatility breakout.
+
+## Dec 3 2026 - USDJPY Darvas box on the whole account (run_darvas_portfolio.py): rejected
+
+The run_fx_edges.py near-miss (USDJPY Darvas N=55, trail 10 days) was measured on the broker's D1
+file, which has only 72 days of 2025. Rebuilt from the gap-filled H1 (2010-2026, days from 22:00 UTC)
+it is +0.08R a trade since 2010 but R by year 2021-26 = +1.4 / 0.0 / -1.9 / -1.0 / -1.0 / -0.6.
+Whole account (4 markets + Darvas at 2/3/4% risk, price only and with the USD-JPY rate gap minus a 1%
+markup; 55/10, 55/20, 20/10): baseline avg month 5.05 / 7.03 / 11.65, reshuffled typical 5.24. Every
+one of 18 variants is lower in 2024-25 and 2026, nearly all lower in 2021-23 and deeper there (e.g.
+55/10 at 4%: 5.10 / 6.36 / 11.13, DD -19.7 vs -17.7; reshuffled 5.06). 0 of 18 pass.
