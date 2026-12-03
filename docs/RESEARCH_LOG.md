@@ -758,3 +758,40 @@ On the live rules, a closer level (k) or 5-min candles:
 * 5-min candles: lower PF than 15-min at every k (e.g. k 0.9: 1.55 vs 1.68).
 Verdict: k 0.9 on 15-min stays. Earlier entries catch more noise; the weaker trades take risk and
 margin room from the better ones. Nov 19 was an ordinary loss of the rules, not a late entry.
+
+## Dec 3 2026 - Stochastic oscillator: nothing beats the live rules (run_stochastic.py)
+
+Never tested here before. Fast %K(n) = (close - n-day low) / (n-day high - n-day low); with n = 1
+it is IBS. Round-3 method: broker daily bars (FX from 1993, gold 2006; indices on the 16:00 NY
+price from broker H1, mid-2018), 2x spread, 6%/yr financing on index / gold, unlevered.
+Pass rule fixed before the run: PF >= 1.15 2021-25 with 4/5 years up, 2026 not negative,
+profitable before 2021, AND better than the live rule on that market. 106 rules.
+* **A. Index dip-buying (SPX500 / NAS100 / US30), %K(1=IBS / 3 / 5 / 9 / 14) < 20:** 33 pass,
+  but they are IBS again (64-71% of %K(3)/%K(5) signals are IBS signals too) and weaker: SPX500
+  live IBS 11.95 %/yr 2021-25 (PF 1.75), 2026 +6.8; best stochastic %K(3) 10.38 (PF 1.87), 2026
+  +3.2. Longer lookbacks (9, 14) lose before 2021. "IBS or %K(3/5)" adds ~1 %/yr on 2021-25 but
+  is worse before 2021 and in 2026 on all three indices.
+* **B. GBPUSD pullback trigger:** live RSI-2 10/90 2021-25 2.54 %/yr (PF 2.02); %K(9) / %K(14)
+  10/90 pass but weaker (1.40 / 1.26 %/yr). 20/80 thresholds fail. EURUSD: nothing passes.
+* **C. Classic slow-stochastic crossover (5/14,3,3), 5 live markets, with / without the 200-day
+  trend:** 0 of 20 pass. Gold and SPX500 crossovers lose heavily (2026 gold -32 %/yr).
+Verdict: rejected. The stochastic's only edge here is the weak-close bounce IBS already trades.
+
+## Dec 3 2026 - Max 4 markets: SPX500 removed (run_drop_market.py)
+
+Whole account (live risk per unit, brake, caps, real margin), avg month 2021-23 / 2024-25 / 2026,
+max DD, and 500 reshuffles of 2021-25 (median month, 1-in-100 DD):
+
+| Markets | Avg month | Max DD | Reshuffled median / 1-in-100 DD |
+|---|---|---|---|
+| All 5 | 5.94 / 7.15 / 11.84 | -19.3 / -20.6 / -14.2 | 5.53 / -23.3 |
+| without SPX500 | 5.05 / 7.03 / 11.65 | -17.7 / -20.6 / -12.7 | 5.28 / -23.4 |
+| without EURUSD | 4.02 / 7.24 / 11.42 | -16.9 / -18.8 / -13.7 | 5.11 / -22.7 |
+| without GBPUSD | 4.01 / 5.27 / 10.99 | -18.9 / -17.8 / -9.4 | 4.47 / -22.0 |
+| without USDJPY | 2.66 / 6.46 / 4.86 | -20.1 / -18.6 / -8.6 | 4.36 / -22.5 |
+| without XAUUSD | 4.41 / 3.52 / 1.47 | -16.6 / -20.1 / -4.1 | 3.84 / -23.7 |
+
+SPX500 costs the least to drop (smallest P/L of the 5 in every period: 15.9k / 15.0k / 3.0k CAD on
+a 50k start) and it was the newest, least-proven unit. EURUSD is the runner-up (better 2024-25 and
+lower drawdowns without it, but 2021-23 falls 5.94 -> 4.02). Live from Dec 3 2026: EURUSD, GBPUSD,
+XAUUSD, USDJPY. SPX500's config block is commented out in config.yaml.

@@ -106,11 +106,14 @@ def test_ignores_positions_it_does_not_own():
     assert _feed(s, _history() + _day("2024-01-30", 101.0, 99.0, 99.2), b) == [] and not b.closed
 
 
-def test_config_unit_exists_and_backtests():
+def test_spx500_removed_and_other_magics_unchanged():
+    """Dec 3 2026: SPX500 removed (max 4 markets); the other units keep their magic numbers."""
     from fxbot.backtest import expand_units
     cfg = yaml.safe_load(open("config.yaml"))
-    u = [x for x in expand_units(cfg) if x["key"] == "SPX500"]
-    assert u and u[0]["magic"] == 12349 and u[0]["strategies"]["morning"][0]["name"] == "ibs"
+    magics = {x["key"]: x["magic"] for x in expand_units(cfg)}
+    assert "SPX500" not in magics
+    assert {k.split(":")[0] for k in magics} == {"EURUSD", "GBPUSD", "XAUUSD", "USDJPY"}
+    assert magics["EURUSD"] == 12345 and magics["XAUUSD"] == 12347 and magics["USDJPY"] == 12348
 
 
 def test_fractional_index_sizing_keeps_0_1_lot_steps():
