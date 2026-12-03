@@ -795,3 +795,38 @@ SPX500 costs the least to drop (smallest P/L of the 5 in every period: 15.9k / 1
 a 50k start) and it was the newest, least-proven unit. EURUSD is the runner-up (better 2024-25 and
 lower drawdowns without it, but 2021-23 falls 5.94 -> 4.02). Live from Dec 3 2026: EURUSD, GBPUSD,
 XAUUSD, USDJPY. SPX500's config block is commented out in config.yaml.
+
+## Dec 3 2026 - Stochastic brief S0-S6 (run_stochlab.py, stochlab/): all 7 rejected
+
+Strategies from an outside research brief (classic OB/OS reverse; + 90-day midpoint filter; + H4/H1
+candle or EMA trend; + MACD; contrarian Keltner; two stochastics; %K/%D cross + trend + ATR trail).
+Each is a module in `stochlab/` with a shared harness (signal on close, fill next open, stops inside
+the bar, no higher-timeframe lookahead - unit tests in tests/test_stochlab.py). S7 (OU pairs) skipped:
+directional bots, and z-score spread reversion already failed in round 3.
+Protocol: EURUSD broker 1h 2010-2026 (2021 filled from histdata; USDJPY's Jan-Sep 2025 gap too),
+60/20/20 train / validation / untouched test; 86 configs (small grids, whole surface reported);
+costs 1x = 1.8 pips EURUSD (2.4 GBP, 2.0 JPY), and 2x; walk-forward (best 3-year Sharpe, trade the
+next year, 2013-26); deflated Sharpe; 1,000-run random-entry benchmark; ADX / volatility regimes;
+GBPUSD / USDJPY with EURUSD-chosen settings; EURUSD 15-min 2021-26 with its own selection.
+Decision rule fixed before the run: test net > 0 at 2x, beats S0, beats random p95, walk-forward
+net > 0 with >= 60% of years up.
+
+| Strategy (params) | Train Sharpe 1x | Test 2x net / PF | vs random | Walk-forward 2x | DSR |
+|---|---|---|---|---|---|
+| S0 OB/OS reverse (4) | -0.18 | -19.5% / 0.80 | 48% | -116%, 1/15 yrs | 0.00 |
+| S1 + midpoint (6) | -0.02 | -6.9% / 0.85 | 58% | -31%, 5/15 | 0.01 |
+| S2 + HTF trend (8) | -0.07 | -11.0% / 0.60 | 15% | -38%, 1/15 | 0.00 |
+| S3 + MACD (7) | -0.49 | -2.7% / 0.89 | 81% | -44%, 3/15 | 0.00 |
+| S4 Keltner contrarian (7) | -0.04 | -11.9% / 0.65 | 51% | -38%, 3/15 | 0.01 |
+| S5 two stochastics (9) | -0.28 | -2.1% / 0.95 | 97% | -39%, 5/15 | 0.00 |
+| S6 cross + trend + ATR (10) | -0.57 | -6.2% / 0.85 | 61% | -43%, 4/15 | 0.00 |
+
+(unlevered % of position; EURUSD buy & hold: train -24%, test +1.6%)
+* None of the 86 EURUSD 1h configs has a positive train Sharpe even at 1x costs. 15-min: 2 of 86,
+  0 positive on the test at 2x; every strategy loses every walk-forward year (0/4).
+* GBPUSD / USDJPY: every strategy loses over 2010-26 at 2x (PF 0.65-0.99).
+* The published claims did not reproduce: S1's midpoint filter only cuts S0's losses (fewer trades),
+  the inverted filter does no worse; S2's HTF filter makes it worse; S6 (gold 2h, PF 1.65 in its
+  source) has PF 0.76 on EURUSD train. Regimes: losses are worst in ranging markets (ADX < 20) for
+  S0-S2 and S5 - the opposite of the textbook claim that stochastics suit ranges.
+Verdict: no stochastic rule, filtered or not, has an edge on these FX pairs after costs.

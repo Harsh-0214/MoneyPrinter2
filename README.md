@@ -150,6 +150,9 @@ testing, checked on years not used to design them). Only the strategies above pa
 - Following or betting against what big traders hold (the weekly CFTC "COT" report).
 - **Carry trade** (buy high-interest currencies, short low-interest ones): earned nothing since
   2007 even before the broker's cut, with a −34% crash in 2008.
+- **Stochastic oscillator** (classic overbought/oversold, crossovers, and 6 published variants with
+  trend, MACD, Keltner and ATR filters; 190+ settings, EURUSD/GBPUSD/USDJPY 2010–2026): every one
+  lost money after costs. On S&P 500 it only re-finds the IBS dip-buy, weaker.
 - **Trading big news** (jobs, inflation, central banks): following the first 15-minute move
   and betting against it both lost. The market prices the news within minutes.
 - **Individual stocks** (Apple, Nvidia, Exxon...): trend, dip-buying, news-gap and "pairs"
