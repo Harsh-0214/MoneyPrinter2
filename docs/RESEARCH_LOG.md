@@ -830,3 +830,25 @@ net > 0 with >= 60% of years up.
   source) has PF 0.76 on EURUSD train. Regimes: losses are worst in ranging markets (ADX < 20) for
   S0-S2 and S5 - the opposite of the textbook claim that stochastics suit ranges.
 Verdict: no stochastic rule, filtered or not, has an edge on these FX pairs after costs.
+
+## Dec 3 2026 - Documented FX edges + "the box method" (run_fx_edges.py): 0 of 82 pass
+
+Pass (fixed before the run, round-3 verdict at 1x costs + net positive 2021-26 at 2x).
+* **L1 time of day** (Breedon & Ranaldo 2013: currencies weaken in their own trading hours),
+  sessions fixed from the paper, 1h 2010-26: the EURUSD European-hours short still has the sign
+  (+1.6 bp gross a trade) but it is smaller than the 1.8-pip cost (PF 0.92 2021-25). USDJPY / AUDUSD:
+  wrong sign. 12 of 12 lose.
+* **L2 time-series momentum** (9 currencies vs USD, 10% vol each, 1/3/12-month and ensemble,
+  1993-2026): PF 1.14-1.33 before 2021 (price only), PF 0.67-0.82 2021-25, worse with carry. The
+  literature's fading of FX trend, again.
+* **L3 value** (5-year reversal, long 3 cheapest / short 3 dearest): PF 1.25 before 2021, 0.86
+  2021-25 (2/5 years up), 2026 +5%. Value + momentum 50/50: PF 1.35 before 2021, 0.66 2021-25.
+* **B1 box fade** (previous FX day's high / low box; buy the bottom 20-30% or a sweep back inside,
+  target midpoint or far edge, 36 versions on EUR / GBP / JPY): PF 0.58-0.91 2021-25, losing before
+  2021 too; ~0 gross edge a trade.
+* **B2 box breakout**: PF 0.72-0.98 (same as the old previous-day breakout).
+* **B3 Darvas box** (daily, 1993-2026): best USDJPY N=55 trail 10 days (PF 1.78 before 2021, 1.43
+  2021-25 with 4/5 years up) but 2026 -3% (PF 0) -> fails; EURUSD N=55/20 PF 1.46 but 2/5 years.
+  Close cousins of daily Donchian trend, already rejected on FX majors.
+Verdict: nothing new. The forex edges that work here are the ones already live: London
+breakout / sweep (session-open order flow) and the USDJPY volatility breakout.

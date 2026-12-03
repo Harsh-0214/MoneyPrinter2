@@ -153,6 +153,10 @@ testing, checked on years not used to design them). Only the strategies above pa
 - **Stochastic oscillator** (classic overbought/oversold, crossovers, and 6 published variants with
   trend, MACD, Keltner and ATR filters; 190+ settings, EURUSD/GBPUSD/USDJPY 2010–2026): every one
   lost money after costs. On S&P 500 it only re-finds the IBS dip-buy, weaker.
+- **The "box method"** (previous day's high/low box: fading its edges or trading its breakout; Darvas
+  boxes), **time-of-day patterns** (currencies weaken in their home hours), **currency trend
+  following** and **value** across 9 currencies: none passed (82 rules). The home-hours effect is real
+  on EURUSD but smaller than the spread.
 - **Trading big news** (jobs, inflation, central banks): following the first 15-minute move
   and betting against it both lost. The market prices the news within minutes.
 - **Individual stocks** (Apple, Nvidia, Exxon...): trend, dip-buying, news-gap and "pairs"
