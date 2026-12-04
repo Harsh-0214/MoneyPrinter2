@@ -9,7 +9,7 @@ Running the bot day to day. The full technical reference is in README.md.
 | **Start** | Double-click `start_bots.bat`: opens MetaTrader, one window per market and the Telegram listener. |
 | **Stop** | Double-click `stop_bots.bat`. Open trades stay open, protected by their stops. |
 | **Know why it didn't trade** | Each bot window explains itself in plain sentences ("waiting for...", "did not trade because..."). |
-| **See it on the chart** | Attach the **FxbotOverlay** indicator in MetaTrader: ranges, levels, stops, targets, news. |
+| **See it on the chart** | Attach the **FxbotOverlay** indicator in MetaTrader: today's ranges, levels and news, plus the last 15 days (day starts, each day's levels and averages) and every trade with its stop and target boxes and result. |
 | **Read today's events** | `logs/journal_<date>.log` (all markets). |
 
 MetaTrader must stay open and logged in, with **Algo Trading** switched on.

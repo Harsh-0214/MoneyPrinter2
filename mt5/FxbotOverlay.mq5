@@ -7,10 +7,13 @@
 //|   <Common>\Files\fxbot_<SYMBOL>.txt         (main strategy)       |
 //|   <Common>\Files\fxbot_<SYMBOL>_<sleeve>.txt (extra strategies)   |
 //| after each candle; this indicator re-reads them every 2 seconds.  |
+//| History (v1.40): <Common>\Files\fxbot_hist_<SYMBOL>.txt: past days |
+//| days (day starts, each day's levels) and past trades (entry, stop |
+//| and target boxes, result); redrawn only when the file changes.    |
 //| Display only - it never places or changes orders.                 |
 //+------------------------------------------------------------------+
 #property copyright "MoneyPrinter2"
-#property version   "1.30"
+#property version   "1.40"
 #property indicator_chart_window
 #property indicator_plots 0
 
@@ -18,11 +21,14 @@ input int  RefreshSeconds = 2;
 input int  FontSize       = 9;
 input bool PrintEvents    = true;   // print bot events (orders, fills, closes, skips, daily summary) to the Experts tab
 input bool PrintStatus    = true;   // also print "what the bot sees" status changes
+input bool ShowHistory    = true;   // past days and past trades (fxbot_hist_<SYMBOL>.txt)
 
 ulong g_events_pos  = 0;
 bool  g_events_init = false;
 
-const string PFX = "fxbot_";
+const string PFX  = "fxbot_";
+const string HPFX = "fxbH_";        // history objects: kept between redraws of the live file
+datetime g_hist_mod = 0;
 
 int OnInit()
 {
@@ -35,6 +41,7 @@ void OnDeinit(const int reason)
 {
    EventKillTimer();
    ObjectsDeleteAll(0, PFX);
+   ObjectsDeleteAll(0, HPFX);
    Comment("");
 }
 
@@ -44,7 +51,29 @@ int OnCalculate(const int rates_total, const int prev_calculated, const int begi
    return(rates_total);
 }
 
-void OnTimer() { Redraw(); PrintNewEvents(); }
+void OnTimer() { Redraw(); RedrawHistory(); PrintNewEvents(); }
+
+// Past days and trades: only redrawn when the bot rewrites the file (every few minutes)
+void RedrawHistory()
+{
+   string fname = "fxbot_hist_" + _Symbol + ".txt";
+   if(!ShowHistory)
+   {
+      if(g_hist_mod != 0) { ObjectsDeleteAll(0, HPFX); g_hist_mod = 0; ChartRedraw(); }
+      return;
+   }
+   if(!FileIsExist(fname, FILE_COMMON)) return;
+   int h = FileOpen(fname, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE);
+   if(h == INVALID_HANDLE) return;
+   datetime mod = (datetime)FileGetInteger(h, FILE_MODIFY_DATE);
+   FileClose(h);
+   if(mod == g_hist_mod) return;
+   g_hist_mod = mod;
+   ObjectsDeleteAll(0, HPFX);
+   int n = 0;
+   DrawFile(fname, n, HPFX);
+   ChartRedraw();
+}
 
 // New lines the bot appended to <Common>\Files\fxbot_events_<SYMBOL>.txt -> Experts tab
 void PrintNewEvents()
@@ -92,7 +121,7 @@ ENUM_LINE_STYLE ParseStyle(string s)
 }
 
 // Draw one bot file; returns its status text. n = running object counter.
-string DrawFile(string fname, int &n)
+string DrawFile(string fname, int &n, string pfx = "fxbot_")
 {
    int h = FileOpen(fname, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON |
                            FILE_SHARE_READ | FILE_SHARE_WRITE);
@@ -110,7 +139,7 @@ string DrawFile(string fname, int &n)
          status += f[1] + "\n";
       else if(f[0] == "HLINE" && k >= 5)
       {
-         string nm = PFX + "h" + IntegerToString(n++);
+         string nm = pfx + "h" + IntegerToString(n++);
          double pr = StringToDouble(f[1]);
          ObjectCreate(0, nm, OBJ_HLINE, 0, 0, pr);
          ObjectSetInteger(0, nm, OBJPROP_COLOR, ParseColor(f[2]));
@@ -128,7 +157,7 @@ string DrawFile(string fname, int &n)
       }
       else if(f[0] == "VLINE" && k >= 5)          // a moment in time: window opens/closes, exits, news
       {
-         string nm = PFX + "v" + IntegerToString(n++);
+         string nm = pfx + "v" + IntegerToString(n++);
          datetime t = (datetime)StringToInteger(f[1]);
          ObjectCreate(0, nm, OBJ_VLINE, 0, t, 0);
          ObjectSetInteger(0, nm, OBJPROP_COLOR, ParseColor(f[2]));
@@ -148,7 +177,7 @@ string DrawFile(string fname, int &n)
       }
       else if(f[0] == "TLINE" && k >= 6)          // a level that starts at a time (open trade levels)
       {
-         string nm = PFX + "l" + IntegerToString(n++);
+         string nm = pfx + "l" + IntegerToString(n++);
          datetime t1 = (datetime)StringToInteger(f[1]);
          double pr = StringToDouble(f[2]);
          ObjectCreate(0, nm, OBJ_TREND, 0, t1, pr, now, pr);
@@ -166,9 +195,33 @@ string DrawFile(string fname, int &n)
          ObjectSetInteger(0, tl, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
          ObjectSetInteger(0, tl, OBJPROP_SELECTABLE, false);
       }
+      else if(f[0] == "SEG" && k >= 9)            // a line between two points (past levels, entry -> exit)
+      {
+         string nm = pfx + "s" + IntegerToString(n++);
+         ObjectCreate(0, nm, OBJ_TREND, 0, (datetime)StringToInteger(f[1]), StringToDouble(f[2]),
+                      (datetime)StringToInteger(f[3]), StringToDouble(f[4]));
+         ObjectSetInteger(0, nm, OBJPROP_RAY_RIGHT, false);
+         ObjectSetInteger(0, nm, OBJPROP_COLOR, ParseColor(f[5]));
+         ObjectSetInteger(0, nm, OBJPROP_STYLE, ParseStyle(f[6]));
+         ObjectSetInteger(0, nm, OBJPROP_WIDTH, (int)StringToInteger(f[7]));
+         ObjectSetInteger(0, nm, OBJPROP_BACK, true);
+         ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+         ObjectSetString(0, nm, OBJPROP_TOOLTIP, f[8]);
+      }
+      else if(f[0] == "TEXT" && k >= 5)           // a label at a time and price (trade results)
+      {
+         string nm = pfx + "x" + IntegerToString(n++);
+         ObjectCreate(0, nm, OBJ_TEXT, 0, (datetime)StringToInteger(f[1]), StringToDouble(f[2]));
+         ObjectSetString(0, nm, OBJPROP_TEXT, "  " + f[4]);
+         ObjectSetInteger(0, nm, OBJPROP_COLOR, ParseColor(f[3]));
+         ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, FontSize);
+         ObjectSetInteger(0, nm, OBJPROP_ANCHOR, ANCHOR_LEFT);
+         ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+         ObjectSetString(0, nm, OBJPROP_TOOLTIP, f[4]);
+      }
       else if(f[0] == "BOX" && k >= 7)
       {
-         string nm = PFX + "b" + IntegerToString(n++);
+         string nm = pfx + "b" + IntegerToString(n++);
          datetime t1 = (datetime)StringToInteger(f[1]);
          datetime t2 = (datetime)StringToInteger(f[3]);
          ObjectCreate(0, nm, OBJ_RECTANGLE, 0, t1, StringToDouble(f[2]), t2, StringToDouble(f[4]));

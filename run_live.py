@@ -990,7 +990,54 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
                 except Exception as e:          # drawing must never stop trading
                     log.warning("overlay write failed: %s", e)
 
+            hist = {"day": None, "rows": []}
+            hist_days = int(cfg["live"].get("overlay_history_days", 15))
+
+            def _draw_history():
+                """Past days + past trades for the chart (fxbot_hist_<SYMBOL>.txt). Display only."""
+                if overlay_path is None or hist_days <= 0:
+                    return
+                try:
+                    import pandas as pd
+                    from fxbot import overlay_history as oh
+                    from fxbot.risk import RiskManager
+                    from fxbot.backtest import route_morning
+                    from fxbot.overlay import write_overlay
+                    today = datetime.now(timezone.utc).astimezone(LONDON).date()
+                    if hist["day"] != today:            # replay the past days once a day
+                        day0 = datetime.now(timezone.utc).astimezone(LONDON).replace(
+                            hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+                        merged = {}
+                        for r in runners:
+                            start = day0 - timedelta(days=r.warmup_days + hist_days * 7 // 5 + 3)
+                            bars = _fetch_completed_bars(mt5, r.symbol, r.smt_symbol, r.cfg, start)
+                            if bars is None or not len(bars):
+                                continue
+                            r_cfg = dict(r.cfg["risk"])
+                            if "min_units" in r.cfg.get("instrument", {}):
+                                r_cfg["min_units"] = r.cfg["instrument"]["min_units"]
+                            snaps = oh.day_snapshots(_build_morning(r.cfg), bars, route_morning,
+                                                     RiskManager(r_cfg, r.pip, r.unit.get("symbol")),
+                                                     hist_days, r.slot_limit)
+                            for d, s in snaps.items():
+                                m = merged.setdefault(d, {"lines": {}, "boxes": []})
+                                for k, v in s["lines"].items():
+                                    m["lines"].setdefault(k, v)
+                                m["boxes"] += [b for b in s["boxes"] if b not in m["boxes"]]
+                        hist["rows"] = oh.day_rows(dict(sorted(merged.items())[-hist_days:]), today)
+                        hist["day"] = today
+                    since = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=hist_days * 7 // 5 + 3)
+                    trades = oh.closed_trades(mt5, symbol, market_magics, since)
+                    tick = mt5.symbol_info_tick(symbol)
+                    si_ = mt5.symbol_info(symbol)
+                    rows = hist["rows"] + oh.trade_rows(trades, mt5_labels, getattr(tick, "time", None),
+                                                        getattr(si_, "digits", 5))
+                    write_overlay(str(Path(overlay_path).with_name(f"fxbot_hist_{symbol}.txt")), rows)
+                except Exception as e:          # drawing must never stop trading
+                    log.warning("overlay history failed: %s", e)
+
             _draw()
+            _draw_history()
             log.info("Bot started. equity=%.2f", runners[0].broker.equity())
             failures = 0
             while True:
@@ -1032,6 +1079,7 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
                         raise RuntimeError(f"stalled: no new {r.cfg['data']['timeframe']} bars since "
                                            f"{r.last_ts} for {r.label}")
                 _draw()
+                _draw_history()
 
         except KeyboardInterrupt:
             log.info("Bot stopped cleanly.")
