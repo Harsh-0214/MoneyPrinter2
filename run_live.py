@@ -517,7 +517,8 @@ def _overlay_path(mt5, symbol):
         return None
     d = Path(info.commondata_path) / "Files"
     d.mkdir(parents=True, exist_ok=True)
-    return str(d / f"fxbot_{symbol}.txt")
+    from fxbot.overlay import file_symbol
+    return str(d / f"fxbot_{file_symbol(symbol)}.txt")
 
 
 def _build_morning(cfg):
@@ -1032,7 +1033,7 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
                     si_ = mt5.symbol_info(symbol)
                     rows = hist["rows"] + oh.trade_rows(trades, mt5_labels, getattr(tick, "time", None),
                                                         getattr(si_, "digits", 5))
-                    write_overlay(str(Path(overlay_path).with_name(f"fxbot_hist_{symbol}.txt")), rows)
+                    write_overlay(str(Path(overlay_path).with_name(f"fxbot_hist_{oh.file_symbol(symbol)}.txt")), rows)
                 except Exception as e:          # drawing must never stop trading
                     log.warning("overlay history failed: %s", e)
 

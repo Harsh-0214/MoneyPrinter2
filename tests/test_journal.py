@@ -31,6 +31,6 @@ def test_handler_writes_combined_and_mt5_files(tmp_path):
     assert len(combined) == 1
     text = combined[0].read_text(encoding="utf-8")
     assert "EURUSD" in text and "ORDER" in text and "ERROR" in text and "Poll" not in text
-    mt5_lines = (mt5_dir / "fxbot_events_EURUSD..txt").read_text().splitlines()
+    mt5_lines = (mt5_dir / "fxbot_events_EURUSD.txt").read_text().splitlines()
     assert mt5_lines[0].startswith("ORDER|") and mt5_lines[1].startswith("ERROR|")
     log.removeHandler(h)

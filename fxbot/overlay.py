@@ -1,6 +1,6 @@
 """Write what the strategies "see" to a file the MT5 FxbotOverlay indicator draws.
 
-File: <MT5 common data>/Files/fxbot_<SYMBOL>.txt  (one item per line, '|'-separated)
+File: <MT5 common data>/Files/fxbot_<SYMBOL>.txt  (SYMBOL via file_symbol(): 'GBPUSD.' -> 'GBPUSD')  (one item per line, '|'-separated)
   STATUS|<text>
   HLINE|<price>|<r,g,b>|<solid|dash|dot>|<label>
   BOX|<t1 server epoch>|<price1>|<t2 server epoch>|<price2>|<r,g,b>|<label>
@@ -22,6 +22,13 @@ COLORS = {
     "gold": "255,215,0", "seagreen": "46,139,87", "dimgray": "105,105,105",
     "silver": "192,192,192", "white": "255,255,255", "red": "220,20,60", "violet": "186,85,211",
 }
+
+
+def file_symbol(symbol):
+    """Symbol as used in the overlay file names. MT5 refuses file names containing '..', so the
+    broker's trailing dot ('GBPUSD.') would make 'fxbot_GBPUSD..txt' unreadable: dots become '_'
+    and trailing ones are dropped ('GBPUSD.' -> 'GBPUSD'). FxbotOverlay.mq5 FileSym() matches."""
+    return symbol.replace(".", "_").rstrip("_")
 
 
 def _rgb(name):

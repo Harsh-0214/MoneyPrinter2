@@ -16,6 +16,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .overlay import file_symbol
+
 # Which log lines are journal-worthy, and the short label each gets
 EVENT_PATTERNS = [
     (re.compile(r"\bORDER (BUY|SELL)\b"), "ORDER"),
@@ -98,7 +100,7 @@ def attach(logger, market, mt5_common_files_dir=None, symbol=None, log_dir="logs
             return h
     mt5_path = None
     if mt5_common_files_dir and symbol:
-        mt5_path = str(Path(mt5_common_files_dir) / f"fxbot_events_{symbol}.txt")
+        mt5_path = str(Path(mt5_common_files_dir) / f"fxbot_events_{file_symbol(symbol)}.txt")
     h = JournalHandler(market, mt5_path, log_dir)
     logger.addHandler(h)
     return h

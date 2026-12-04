@@ -65,3 +65,12 @@ def test_day_snapshots_one_entry_per_weekday():
     snaps = oh.day_snapshots([stub], bars, route, _Risk(), days=3)
     assert list(snaps) == [date(2026, 12, 2), date(2026, 12, 3), date(2026, 12, 4)]
     assert all(s["lines"] for s in snaps.values())
+
+
+def test_file_symbol_never_has_double_dots():
+    from fxbot.overlay import file_symbol
+    # MT5 refuses "fxbot_GBPUSD..txt" (contains ".."), so the broker's trailing dot is dropped
+    assert file_symbol("GBPUSD.") == "GBPUSD"
+    assert file_symbol("XAUUSD") == "XAUUSD"
+    assert file_symbol("EUR.USD.x") == "EUR_USD_x"
+    assert ".." not in f"fxbot_{file_symbol('USDJPY.')}.txt"

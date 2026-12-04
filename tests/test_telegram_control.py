@@ -34,4 +34,4 @@ def test_restart_mt5_command(monkeypatch):
     monkeypatch.setattr(tc, "restart_mt5", lambda: (False, "(-6, 'Terminal: Authorization failed')"))
     assert "NOT logged in" in tc.handle("/restartmt5")
     assert "/restartmt5" in tc.handle("/help")
-    assert tc.MARKETS == ["EURUSD", "GBPUSD", "XAUUSD", "USDJPY"]     # SPX500 removed Dec 3 2026
+    assert tc.MARKETS == ["EURUSD", "GBPUSD", "XAUUSD", "USDJPY", "SPX500"]   # SPX500 back Dec 4 2026

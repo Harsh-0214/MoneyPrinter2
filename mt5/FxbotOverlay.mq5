@@ -13,7 +13,7 @@
 //| Display only - it never places or changes orders.                 |
 //+------------------------------------------------------------------+
 #property copyright "MoneyPrinter2"
-#property version   "1.40"
+#property version   "1.41"
 #property indicator_chart_window
 #property indicator_plots 0
 
@@ -27,6 +27,17 @@ ulong g_events_pos  = 0;
 bool  g_events_init = false;
 
 const string PFX  = "fxbot_";
+
+// File-name form of the chart symbol: MT5 refuses names with "..", so the broker's trailing dot
+// ("GBPUSD.") becomes nothing and inner dots become "_" (same as fxbot/overlay.py file_symbol)
+string FileSym()
+{
+   string s = _Symbol;
+   StringReplace(s, ".", "_");
+   while(StringLen(s) > 0 && StringSubstr(s, StringLen(s) - 1) == "_")
+      s = StringSubstr(s, 0, StringLen(s) - 1);
+   return(s);
+}
 const string HPFX = "fxbH_";        // history objects: kept between redraws of the live file
 datetime g_hist_mod = 0;
 
@@ -56,7 +67,7 @@ void OnTimer() { Redraw(); RedrawHistory(); PrintNewEvents(); }
 // Past days and trades: only redrawn when the bot rewrites the file (every few minutes)
 void RedrawHistory()
 {
-   string fname = "fxbot_hist_" + _Symbol + ".txt";
+   string fname = "fxbot_hist_" + FileSym() + ".txt";
    if(!ShowHistory)
    {
       if(g_hist_mod != 0) { ObjectsDeleteAll(0, HPFX); g_hist_mod = 0; ChartRedraw(); }
@@ -79,7 +90,7 @@ void RedrawHistory()
 void PrintNewEvents()
 {
    if(!PrintEvents) return;
-   int h = FileOpen("fxbot_events_" + _Symbol + ".txt", FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON |
+   int h = FileOpen("fxbot_events_" + FileSym() + ".txt", FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON |
                     FILE_SHARE_READ | FILE_SHARE_WRITE);
    if(h == INVALID_HANDLE) return;
    ulong size = FileSize(h);
@@ -243,8 +254,8 @@ void Redraw()
    string status = "";
    string found;
    // main bot file first, then any sleeve files (fxbot_<SYMBOL>_<sleeve>.txt)
-   status += DrawFile("fxbot_" + _Symbol + ".txt", n);
-   long hf = FileFindFirst("fxbot_" + _Symbol + "_*.txt", found, FILE_COMMON);
+   status += DrawFile("fxbot_" + FileSym() + ".txt", n);
+   long hf = FileFindFirst("fxbot_" + FileSym() + "_*.txt", found, FILE_COMMON);
    if(hf != INVALID_HANDLE)
    {
       do

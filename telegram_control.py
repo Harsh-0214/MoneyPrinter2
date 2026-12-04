@@ -28,7 +28,7 @@ import yaml
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent
-MARKETS = ["EURUSD", "GBPUSD", "XAUUSD", "USDJPY"]          # SPX500 removed Dec 3 2026
+MARKETS = ["EURUSD", "GBPUSD", "XAUUSD", "USDJPY", "SPX500"]   # SPX500 back Dec 4 2026
 MT5_EXE = r"C:\Program Files\MetaTrader 5\terminal64.exe"
 log = logging.getLogger("telegram_control")
 

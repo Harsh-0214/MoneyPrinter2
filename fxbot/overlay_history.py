@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from .data import utc_to_server_epoch
-from .overlay import _rgb
+from .overlay import _rgb, file_symbol  # noqa: F401  (file_symbol re-exported)
 
 LONDON = "Europe/London"
 SNAP_MINUTES = (8 * 60, 10 * 60 + 30, 11 * 60, 12 * 60)   # also the day's last candle
