@@ -22,6 +22,7 @@ MetaTrader must stay open and logged in, with **Algo Trading** switched on.
 | `/startbots` / `/stopbots` | Start or stop all bots (stop asks you to confirm) |
 | `/restart` | Stop and start all bots |
 | `/restartmt5` | Reopen MetaTrader when the bots say "Authorization failed" |
+| `/profile` | Show the risk profile; `/profile sweet80` switches it (then `/restart`) |
 
 Trades, skipped setups and a daily summary arrive as messages. One-time setup: `python setup_telegram.py`.
 
@@ -32,11 +33,27 @@ Trades, skipped setups and a daily summary arrive as messages. One-time setup: `
 - **Any time:** `python run_report.py` compares demo results with the backtest.
 - So far, live trades match the backtest within 0.02R on every trade both took.
 
+## Risk profiles
+
+One line in `config.yaml` (`risk_profile:`) picks all the risk numbers at once. Switch with
+`python set_profile.py <name>` or Telegram `/profile <name>`, then restart the bots.
+
+| Profile | Risk / trade | Open cap | Margin cap | Brake starts | Emergency stop | Backtest avg month | 1-in-100 drop |
+|---|---|---|---|---|---|---|---|
+| `classic` | 4% | 12% | 70% | −8% | −28% | +5.9 / 6.9 / 11.8% | −23.7% |
+| `sweet80` | 5% | 16% | 80% | −8% | −28% | +6.7 / 8.4 / 12.3% | −23.4% |
+| `aggressive` | 6% | 18% | 80% | −12% | −35% | +7.7 / 9.2 / 14.3% | −30.7% |
+| **`aggressive_max`** (in use) | 6% | 25% | 85% | −12% | −40% | +8.2 / 9.5 / 15.0% | −31.0% |
+
+S&P 500 trades at half the risk. The more aggressive profiles lose the most if live results are
+weaker than the backtest, and `aggressive_max` can get close to the broker's forced close on a very
+bad day (docs/RESEARCH_LOG.md, Dec 4 2026).
+
 ## The key settings (config.yaml)
 
 | Setting | Value | Key |
 |---|---|---|
-| Risk per trade | 6% of equity (S&P 500: 3%) | `risk.risk_per_trade_pct` |
+| Risk per trade | 6% of equity (S&P 500: 3%) | `risk_profile` (see above) |
 | Risk brake | 3% / 1.5% / 0.75% at −12 / −20 / −25% | `live.risk_brake` |
 | Emergency stop | no new trades at −40% | `live.max_drawdown_pct` |
 | Open risk / margin caps | 25% / 85% | `live.max_open_risk_pct`, `live.max_margin_used_pct` |
@@ -61,7 +78,8 @@ run_forever.bat GBPUSD                   one market, restarts after a crash
 python run_live.py --pair XAUUSD --dry-run    one bot, log only, no orders
 python run_portfolio.py                  whole-account backtest
 python run_report.py                     demo vs backtest
-python -m pytest -q                      139 tests
+python set_profile.py [name]             show / switch the risk profile
+python -m pytest -q                      153 tests
 python docs/build_docs.py                rebuild these PDFs
 ```
 

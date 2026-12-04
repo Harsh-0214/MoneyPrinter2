@@ -23,6 +23,54 @@ costs:
   commission_per_lot_per_side: 0.0   # standard accounts: 0 (cost is in the spread)
                                      # raw/ECN accounts: often ~3.5 USD
 
+# ---------------------------------------------------------------
+#  Risk profile: ONE word picks every risk number below (fxbot/profiles.py).
+#  Switch: python set_profile.py <name>   or Telegram /profile <name>, then /restart.
+#  The profile OVERWRITES risk.risk_per_trade_pct / max_leverage / max_daily_loss_pct,
+#  live.max_open_risk_pct / max_margin_used_pct / risk_brake / max_drawdown_pct and the
+#  per-market risk of XAUUSD, USDJPY and SPX500 further down (those values are just defaults).
+#  Numbers: 5 markets, avg month 2021-23 / 2024-25 / 2026, 1-in-100 drop of 1,000 reshuffles,
+#  and with every trade 0.2R worse (research/run_risk_limits.py, run_risk_audit.py, Dec 4 2026).
+# ---------------------------------------------------------------
+risk_profile: aggressive_max
+risk_profiles:
+  classic:                   # Nov-Dec 2026 settings. 5.9 / 6.9 / 11.8%, 1-in-100 -23.7%;
+    risk_pct: 4.0            #   0.2R worse: 0%/mo, -28.8%. Margin never near the broker's limit.
+    pair_risk_pct: {SPX500: 2.0}
+    max_leverage: 14
+    max_daily_loss_pct: 6.0
+    max_open_risk_pct: 12.0
+    max_margin_used_pct: 70.0
+    risk_brake: [[8, 2.0], [15, 1.0], [20, 0.5]]
+    max_drawdown_pct: 28.0
+  sweet80:                   # 6.7 / 8.4 / 12.3%, 1-in-100 -23.4%; 0.2R worse: 0%/mo, -28.8%
+    risk_pct: 5.0            #   (no worse than classic). All-stops margin level >= 105%.
+    pair_risk_pct: {SPX500: 2.5}
+    max_leverage: 14
+    max_daily_loss_pct: 7.5
+    max_open_risk_pct: 16.0
+    max_margin_used_pct: 80.0
+    risk_brake: [[8, 2.0], [15, 1.0], [20, 0.5]]
+    max_drawdown_pct: 28.0
+  aggressive:                # 7.7 / 9.2 / 14.3%, 1-in-100 -30.7%; 0.2R worse: -0.3%/mo, -36.6%.
+    risk_pct: 6.0            #   All-stops margin level >= 105% in 2021-26. Open cap 18: never
+    pair_risk_pct: {SPX500: 3.0}   #   more than 16% was open, so 18 costs nothing.
+    max_leverage: 20
+    max_daily_loss_pct: 9.0
+    max_open_risk_pct: 18.0
+    max_margin_used_pct: 80.0
+    risk_brake: [[12, 3.0], [20, 1.5], [25, 0.75]]
+    max_drawdown_pct: 35.0
+  aggressive_max:            # 8.2 / 9.5 / 15.0%, 1-in-100 -31.0%; 0.2R worse: +0.1%/mo, -40.7%
+    risk_pct: 6.0            #   and the -40% stop hit in 12%. All-stops margin level fell below
+    pair_risk_pct: {SPX500: 3.0}   #   the broker's 100% stop-out at 6 moments in 2021-26 (98.6%).
+    max_leverage: 20         #   Chosen by the user Dec 4 2026.
+    max_daily_loss_pct: 9.0
+    max_open_risk_pct: 25.0
+    max_margin_used_pct: 85.0
+    risk_brake: [[12, 3.0], [20, 1.5], [25, 0.75]]
+    max_drawdown_pct: 40.0
+
 risk:
   risk_per_trade_pct: 6.0     # Dec 4 2026: 4 -> 6% with looser limits ("Aggressive max", user's choice;
                               #   research/run_risk_limits.py + run_small_account.py). 5 markets, 2021-23 /

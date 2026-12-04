@@ -71,6 +71,8 @@ a 1-in-100 worst drop of −31% and the deepest −32%. From $5,000 (minimum lot
 ## How it protects the money
 
 - **Every order carries its stop loss** at the broker, so a crash or power cut still leaves it protected.
+- **Risk profile** (`risk_profile:` in config.yaml, `python set_profile.py`, Telegram `/profile`): classic,
+  sweet80, aggressive or aggressive_max (in use). The numbers below are aggressive_max.
 - **6% of the account at risk per trade** (S&P 500: 3%) if the stop is hit.
 - **Risk brake:** 12% below the peak, trades shrink to 3% risk; 20% below, to 1.5%; 25% below, to 0.75%.
 - **Emergency stop:** 40% below the peak, no new trades at all (never reached in 1,000 reshuffles).

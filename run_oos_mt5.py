@@ -17,7 +17,8 @@ from fxbot.data import server_ts_to_utc
 from fxbot.backtest import expand_units, pair_config, run_backtest
 from run_validate import summarize
 
-cfg = yaml.safe_load(open("config.yaml"))
+from fxbot.profiles import load_config
+cfg = load_config("config.yaml")
 mt5.initialize()
 TF = {"5min": mt5.TIMEFRAME_M5, "15min": mt5.TIMEFRAME_M15, "1h": mt5.TIMEFRAME_H1}
 BROKER = {"EURUSD": "EURUSD.", "GBPUSD": "GBPUSD.", "XAUUSD": "XAUUSD", "USDJPY": "USDJPY."}

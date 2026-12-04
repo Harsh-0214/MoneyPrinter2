@@ -1192,7 +1192,11 @@ def main():
         log.error("Another run_live.py is already running for %s - exiting so trades "
                   "aren't doubled. Close the other one first.", tag)
         raise SystemExit(2)
-    cfg = yaml.safe_load(open(args.config))
+    from fxbot.profiles import load_config
+    cfg = load_config(args.config)
+    from fxbot.profiles import describe as _describe_profile
+    if cfg.get("risk_profile"):
+        log.info("Risk profile %s", _describe_profile(cfg))
     from fxbot import notify
     if notify.attach(args.pair, cfg.get("live")):
         log.info("Telegram notifications on")

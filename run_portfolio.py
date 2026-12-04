@@ -220,7 +220,8 @@ def main():
     ap.add_argument("--no-brake", action="store_true")
     ap.add_argument("--sources", default="hist,mt5")
     a = ap.parse_args()
-    cfg = yaml.safe_load(open("config.yaml"))
+    from fxbot.profiles import load_config
+    cfg = load_config("config.yaml")
     live = dict(cfg["live"])
     if a.no_brake:
         live["risk_brake"] = []

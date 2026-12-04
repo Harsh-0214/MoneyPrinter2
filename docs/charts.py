@@ -331,7 +331,8 @@ def _portfolio():
         from run_portfolio import load_trades, replay
         cwd = os.getcwd()
         os.chdir(ROOT)
-        cfg = yaml.safe_load(open("config.yaml"))
+        from fxbot.profiles import load_config
+        cfg = load_config("config.yaml")
         live, ml = dict(cfg["live"]), float(cfg["risk"]["max_leverage"])
         live_mk = {"EURUSD", "GBPUSD", "XAUUSD", "USDJPY", "SPX500"}
         out = []
@@ -339,7 +340,8 @@ def _portfolio():
             tr = load_trades(cfg, src)
             tr = tr[tr.market.isin(live_mk) & (tr.entry_time >= a) & (tr.entry_time < b)].reset_index(drop=True)
             base = float(cfg["risk"]["risk_per_trade_pct"])
-            w = {"SPX500": 3.0 / base} if "SPX500" in live_mk else None     # SPX500 trades at 3%
+            spx = next((p.get("risk", {}).get("risk_per_trade_pct") for p in cfg["pairs"] if p["symbol"] == "SPX500"), None)
+            w = {"SPX500": float(spx) / base} if spx else None              # SPX500 at its own (half) risk
             eq, taken, money = replay(tr, base, live, ml, weights=w, detail=True)
             out.append((a, b, tr, eq, money))
         os.chdir(cwd)

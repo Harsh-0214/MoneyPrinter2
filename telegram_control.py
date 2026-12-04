@@ -10,6 +10,8 @@ Commands (only your own chat, TELEGRAM_CHAT_ID in .env, is answered; everyone el
     /restart      stop and start all market bots
     /restartmt5   close and reopen MetaTrader so it logs in to the broker again (use when the bots
                   say "Authorization failed"); the bots reconnect by themselves within ~2 minutes
+    /profile      show the risk profile in use and the others; /profile <name> switches
+                  (classic, sweet80, aggressive, aggressive_max), then /restart applies it
     /help         this list
 
 This program keeps running when the bots are stopped, so /startbots works afterwards. It cannot
@@ -87,7 +89,8 @@ def account_and_positions():
         from fxbot.backtest import expand_units
         if not mt5.initialize():
             return "MT5: could not connect", []
-        cfg = yaml.safe_load(open(ROOT / "config.yaml"))
+        from fxbot.profiles import load_config
+        cfg = load_config(ROOT / "config.yaml")
         labels = {u["magic"]: u["key"] for u in expand_units(cfg)}
         a = mt5.account_info()
         eq = (f"Equity {a.equity:,.2f} {a.currency} (balance {a.balance:,.2f}, free margin {a.margin_free:,.2f})"
@@ -106,6 +109,11 @@ def account_and_positions():
 def status_text():
     lines = ["MoneyPrinter2 status " + datetime.now().strftime("%a %d %b %H:%M"),
              f"MetaTrader: {'running' if mt5_running() else 'NOT running'}"]
+    try:
+        from fxbot.profiles import load_config
+        lines.append(f"Risk profile: {load_config(ROOT / 'config.yaml').get('risk_profile')}")
+    except Exception:
+        pass
     for m in MARKETS:
         on = bot_running(m)
         la = last_activity(m)
@@ -115,6 +123,27 @@ def status_text():
     lines.append("Open trades: " + ("none" if not pos else ""))
     lines += [f"  {p}" for p in pos]
     return "\n".join(lines)
+
+
+def profile_command(args):
+    """/profile: the active risk profile and the others; /profile <name>: switch (needs /restart)."""
+    from fxbot import profiles
+    cfg = profiles.load_config(ROOT / "config.yaml")
+    names = list(cfg.get("risk_profiles") or {})
+    if not args:
+        lines = [f"Risk profile in use: {cfg.get('risk_profile')}", ""]
+        lines += [("> " if n == cfg.get("risk_profile") else "  ") + profiles.describe(cfg, n) for n in names]
+        lines += ["", "Switch: /profile <name>, then /restart"]
+        return "\n".join(lines)
+    name = args[0]
+    if name not in names:
+        return f"Unknown profile '{name}'. Choose one of: {', '.join(names)}"
+    if name == cfg.get("risk_profile"):
+        return f"{name} is already the profile in use."
+    old = profiles.set_active(name, ROOT / "config.yaml")
+    log.info("risk profile switched %s -> %s from Telegram", old, name)
+    return (f"Risk profile changed: {old} -> {name}.\n{profiles.describe(cfg, name)}\n\n"
+            "The bots still run the old one until you send /restart.")
 
 
 # ---------------------------------------------------------------- actions
@@ -198,6 +227,7 @@ class Telegram:
         cmds = [("status", "Are the bots on? Open trades, equity"), ("startbots", "Start any bot that is off"),
                 ("stopbots", "Stop all bots (asks to confirm)"), ("restart", "Restart all bots"),
                 ("restartmt5", "Reopen MetaTrader so it logs in again"),
+                ("profile", "Show or switch the risk profile"),
                 ("help", "List the commands")]
         try:
             requests.post(self.base + "/setMyCommands", timeout=15,
@@ -227,6 +257,8 @@ def handle(text):
                 "minutes; send /status to check." if ok else
                 f"MetaTrader restarted but is NOT logged in ({why}). It may not have the password saved, "
                 "or the broker's server is down (common at weekends). It has to be logged in on the PC.")
+    if cmd == "/profile":
+        return profile_command(args)
     if cmd == "/restart":
         stop_all()
         s = start_missing()

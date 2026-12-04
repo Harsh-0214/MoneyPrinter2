@@ -15,7 +15,8 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-cfg = yaml.safe_load(open("config.yaml"))
+from fxbot.profiles import load_config
+cfg = load_config("config.yaml")
 path = cfg["data"]["path"]
 source_tz = cfg["data"]["source_tz"]
 

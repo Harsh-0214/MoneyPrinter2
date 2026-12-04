@@ -216,7 +216,8 @@ def main():
     ap.add_argument("--only", choices=["walk", "robust"])
     ap.add_argument("--out", default="results")
     args = ap.parse_args()
-    cfg = yaml.safe_load(open(args.config))
+    from fxbot.profiles import load_config
+    cfg = load_config(args.config)
     t0 = time.time()
     pair_bars = load_pairs(cfg)
     print(f"loaded {list(pair_bars)} in {time.time()-t0:.0f}s")

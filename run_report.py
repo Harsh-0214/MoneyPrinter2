@@ -131,7 +131,8 @@ def main():
     ap.add_argument("--since", default="2026-11-01")
     ap.add_argument("--refresh", action="store_true")
     args = ap.parse_args()
-    cfg = yaml.safe_load(open(args.config))
+    from fxbot.profiles import load_config
+    cfg = load_config(args.config)
     import MetaTrader5 as mt5
     if not mt5.initialize():
         raise SystemExit(f"MT5 initialize failed: {mt5.last_error()} (is MetaTrader 5 open?)")

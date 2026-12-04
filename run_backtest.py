@@ -21,7 +21,8 @@ def main():
     ap.add_argument("--end")
     args = ap.parse_args()
 
-    cfg = yaml.safe_load(open(args.config))
+    from fxbot.profiles import load_config
+    cfg = load_config(args.config)
     d = cfg["data"]
 
     if args.synthetic:

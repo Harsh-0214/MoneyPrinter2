@@ -122,7 +122,8 @@ def main():
     ap.add_argument("--tol-r", type=float, default=0.15, help="allowed live-vs-backtest R gap")
     ap.add_argument("--telegram", action="store_true")
     a = ap.parse_args()
-    cfg = yaml.safe_load(open(a.config))
+    from fxbot.profiles import load_config
+    cfg = load_config(a.config)
     until = datetime.now(timezone.utc)
     since = (datetime.fromisoformat(a.since).replace(tzinfo=timezone.utc) if a.since
              else until - timedelta(days=a.days))
