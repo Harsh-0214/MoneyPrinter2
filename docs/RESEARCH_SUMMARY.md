@@ -33,6 +33,8 @@ What was tested, what made it in, and why most ideas failed. Every test in full:
 | Calendar effects, news trading, carry trade, COT positioning, weekend gaps | none passed |
 | Gold sized by volatility | 2 of 6 passed, but cut profit on 2018–20 data |
 | Stopping after losses, closing trades early when they start badly | lower returns, no smaller drops |
+| Different risk per strategy (625 mixes of 2–6%) | same as 4% everywhere once trade order is reshuffled |
+| Indicator filters to skip losers (ADX, dollar, trend, volatility, stretch) | 0 of 19: each skips as much winning R as losing |
 
 ## Why most ideas fail
 

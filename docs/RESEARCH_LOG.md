@@ -910,3 +910,36 @@ Verdict: skipping volatile entries throws away profitable trades out of sample (
 trade. Upsizing quiet entries helps in and out of sample (+4R in 2018-20) but is small
 (+0.1-0.3%/month), the low/mid order flipped in 2018-20, and it pushes gold risk to 6% per trade
 on the market that already makes ~3/4 of the profit. Live rules unchanged.
+
+## Dec 4 2026 - Risk per strategy (`research/run_risk_mix.py`): live 4% everywhere kept
+
+Each group (London, GBP dip-buy, gold, USDJPY) at 2/3/4/5/6% risk, all 625 mixes, whole account
+with the live brake, open-risk cap, margin and leverage limits. Live (all 4%): 5.05 / 7.03 / 11.65%
+avg month, max DD -17.7 / -20.6 / -12.7.
+- 49 mixes pass the usual rule on the real trade order (best: London 6, dip 3, gold 3, USDJPY 6:
+  5.79 / 7.80 / 12.21%), 4 with no deeper drop anywhere. Walk-forward pick from 2021-23 alone
+  (London 6, dip 2, gold 4, USDJPY 4) also held up on 2024-25 / 2026 (7.37 / 12.25%).
+- But the paired reshuffle (600 orderings of the 2021-25 trades, same orderings for every mix):
+  every mix tested lands at a typical 5.19-5.28% a month (live 5.26%), unlucky 1-in-10 4.05-4.32%
+  (live 4.26%), 1-in-100 drop -23.1 to -23.3% (live -23.2%). The gains above are the luck of the
+  actual order of trades. The brake (absolute 2/1/0.5% caps), 12% open-risk cap and margin cap
+  flatten any mix. Rejected; nothing to gain from per-strategy risk.
+
+## Dec 4 2026 - Why the strategies lose; indicator filters (`research/run_loss_study.py`): 0 of 19 pass
+
+How the losses happen (2021-25): London 50% win, avg win +0.97R / loss -0.67R, 54% of losses
+full stops, 21% of those inside 2 h, longest losing run 10. USDJPY 42% win, +1.72 / -0.70R,
+67% full stops, 38% inside 2 h (fast fakeouts). Gold 61% win, +1.73 / -0.70R (trailing stops
+make most losses partial). Dip-buy 72% win, +0.43 / -0.68R. EUR + GBP London trades the same day
+the same way (14% of London days) average +0.29R vs +0.11R otherwise: not a hidden double risk.
+
+Indicators at entry (no lookahead): daily ADX(14), dollar confirmation from the other two dollar
+pairs, 200-day and 50-day trend, volatility tercile, stretch from the 20-day average. Buckets flip
+between 2021-23 and 2024-26 (gold with ADX < 20: -0.10R -> +2.61R; USDJPY with ADX 20-30: +1.32R ->
++0.16R). 15 filters fixed in advance (skip / half size on ADX, dollar, 200-day trend, same-day EUR+GBP,
+stretch, volatility): none pass; each helps one period and costs another. Three patterns that did
+hold in both halves (London when yesterday closed on the wrong side of the 50-day average: -0.10 /
+-0.01R; dip-buys not below the 20-day average: -0.28 / -0.07R; USDJPY in its top volatility third:
++0.20 / +0.01R), tested on the whole account even though found on all the data: none pass
+(e.g. USDJPY skip: 4.52 / 6.44 / 13.58% vs 5.05 / 7.03 / 11.65%); all three together 5.21 / 6.43 / 13.02%.
+Losses are the cost of the winners: any rule that skips losers skips about as much winning R.

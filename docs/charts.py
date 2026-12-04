@@ -476,7 +476,8 @@ def research_chart():
     rows = [("Smart-money / ICT setups", 440, 0), ("Stochastic oscillator", 197, 0),
             ("Box methods + FX edges", 82, 0), ("Smart exits", 54, 1), ("Weekend gap fade", 40, 1),
             ("Live rules on 45 other markets", 45, 2), ("Index opening-range breakout", 24, 0),
-            ("USDJPY Darvas box", 18, 0), ("Gold sized by volatility", 6, 2)]
+            ("USDJPY Darvas box", 18, 0), ("Indicator filters on live trades", 19, 0),
+            ("Gold sized by volatility", 6, 2)]
     h = 38 + len(rows) * 19
     d = panel(h, "Ideas tested (grey) and how many passed (green). None of these went live.")
     x0, x1 = 150, W - 50
