@@ -2,12 +2,12 @@
 
 How the trading bot works, in plain English, with real charts from its own backtest.
 
-> **In short.** A program that trades four markets by itself on a MetaTrader 5 demo account
+> **In short.** A program that trades five markets by itself on a MetaTrader 5 demo account
 > (50,000 CAD of practice money). It waits for a few tested setups, opens a trade with an automatic
 > stop loss, and closes it later. About 10 trades a month. In tests on 2021–2026 prices with all
-> costs, it averaged +5% to +12% a month, with drops of up to about 20% along the way.
+> costs, it averaged +8% to +15% a month, with drops of up to about 27% along the way.
 
-## 1. The four markets
+## 1. The five markets
 
 | Market | Strategy | Holds for | Trades / year |
 |---|---|---|---|
@@ -15,8 +15,9 @@ How the trading bot works, in plain English, with real charts from its own backt
 | **GBPUSD** | London Breakout + Sweep, plus a dip-buy | hours / days | ~50 |
 | **Gold** | trend following with add-ons (buy-only) | weeks | ~19 |
 | **USDJPY** | volatility breakout | one day | ~30 |
+| **S&P 500** | dip-buy (IBS): buy a weak close, sell the bounce | days | ~45 |
 
-Every trade risks **4% of the account** and has its stop loss at the broker from the first second.
+Every trade risks **6% of the account** (S&P 500: 3%) and has its stop loss at the broker from the first second.
 "R" means the amount risked: +2R made twice the risk, −1R means the stop was hit.
 
 <!-- diagram:flow -->
@@ -78,14 +79,14 @@ A big early move away from today's opening price usually keeps going until eveni
 
 | Test period | Average month | Losing months | Worst drop |
 |---|---|---|---|
-| 2021–2023 | +5.1% | 12 of 36 | −17.7% |
-| 2024–2025 | +7.0% | 9 of 24 | −20.6% |
-| 2026 (Jan–Nov, broker data) | +11.7% | 4 of 11 | −12.7% |
+| 2021–2023 | +8.2% | 9 of 36 | −25.0% |
+| 2024–2025 | +9.5% | 8 of 25 | −27.4% |
+| 2026 (Jan–Nov, broker data) | +15.0% | 3 of 11 | −15.9% |
 
 <!-- chart:share -->
 
 - **Plan on about half the test numbers.** Live trading is messier than the past.
-- **Drops of 20–30% will happen.** About half of all trades lose; winners are just bigger.
+- **Drops of 25–32% will happen** (Dec 2026 settings: 6% risk, looser limits). About half of all trades lose; winners are just bigger.
 - **Gold and USDJPY do most of the work**, and which one leads changes from year to year.
 - **Quiet spells are normal**: two weeks with no trade happened about 1% of the time (longest 25 days).
 
@@ -94,8 +95,9 @@ A big early move away from today's opening price usually keeps going until eveni
 <!-- chart:brake -->
 
 - **Stop loss on every order**, held at the broker, so a crash or power cut can't leave a trade unprotected.
-- **Caps:** all open trades together risk at most 12%, and use at most 70% of the account as margin.
-- **Pauses:** no new trades 30 minutes either side of big news, when costs spike, or after a 6% losing day.
+- **Caps:** all open trades together risk at most 25%, and use at most 85% of the account as margin
+  (close to the broker's limit: a very bad day could get positions closed by the broker).
+- **Pauses:** no new trades 30 minutes either side of big news, when costs spike, or after a 9% losing day.
 - **Golden rule:** don't change the rules after a bad week.
 
 *Backtests describe the past under assumptions. Live results will differ. Not financial advice.*

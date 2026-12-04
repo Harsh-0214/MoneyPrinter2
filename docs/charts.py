@@ -333,12 +333,14 @@ def _portfolio():
         os.chdir(ROOT)
         cfg = yaml.safe_load(open("config.yaml"))
         live, ml = dict(cfg["live"]), float(cfg["risk"]["max_leverage"])
-        live_mk = {"EURUSD", "GBPUSD", "XAUUSD", "USDJPY"}
+        live_mk = {"EURUSD", "GBPUSD", "XAUUSD", "USDJPY", "SPX500"}
         out = []
         for src, a, b in [("hist", "2021", "2024"), ("hist", "2024", "2026"), ("mt5", "2026", "2027")]:
             tr = load_trades(cfg, src)
             tr = tr[tr.market.isin(live_mk) & (tr.entry_time >= a) & (tr.entry_time < b)].reset_index(drop=True)
-            eq, taken, money = replay(tr, float(cfg["risk"]["risk_per_trade_pct"]), live, ml, detail=True)
+            base = float(cfg["risk"]["risk_per_trade_pct"])
+            w = {"SPX500": 3.0 / base} if "SPX500" in live_mk else None     # SPX500 trades at 3%
+            eq, taken, money = replay(tr, base, live, ml, weights=w, detail=True)
             out.append((a, b, tr, eq, money))
         os.chdir(cwd)
         return out
@@ -412,7 +414,7 @@ def share_chart():
     if not pf:
         return None
     mk = [("XAUUSD", "Gold", GOLD), ("USDJPY", "USDJPY", ACCENT), ("GBPUSD", "GBPUSD", PURPLE),
-          ("EURUSD", "EURUSD", GREEN)]
+          ("EURUSD", "EURUSD", GREEN), ("SPX500", "S&P 500", MUTED)]
     h = 150
     d = panel(h, "Where the profit came from (share of the R won, per test period)")
     x0, x1 = 78, W - 14
@@ -445,29 +447,29 @@ def brake_chart():
     h = 150
     d = panel(h, "Risk brake: trades shrink as the account falls below its best point")
     x0, x1, y0, y1 = 44, W - 20, 24, h - 36
-    X = lambda dd: x0 + dd / 32 * (x1 - x0)
-    Y = lambda r: y0 + r / 4.5 * (y1 - y0)
-    for r in (1, 2, 3, 4):
+    X = lambda dd: x0 + dd / 45 * (x1 - x0)
+    Y = lambda r: y0 + r / 6.8 * (y1 - y0)
+    for r in (1.5, 3, 4.5, 6):
         d.add(Line(x0, Y(r), x1, Y(r), strokeColor=FAINT, strokeWidth=0.5))
-        s(d, x0 - 5, Y(r) - 2.5, f"{r}%", MUTED, 6.8, anchor="end")
-    steps = [(0, 4), (8, 2), (15, 1), (20, 0.5), (28, 0), (32, 0)]
+        s(d, x0 - 5, Y(r) - 2.5, f"{r:g}%", MUTED, 6.8, anchor="end")
+    steps = [(0, 6), (12, 3), (20, 1.5), (25, 0.75), (40, 0), (45, 0)]
     pts = []
     for k in range(len(steps) - 1):
         (a, r), (b, _) = steps[k], steps[k + 1]
         pts += [X(a), Y(r), X(b), Y(r)]
     d.add(PolyLine(pts, strokeColor=ACCENT, strokeWidth=2))
-    for dd in (0, 8, 15, 20, 28):
+    for dd in (0, 12, 20, 25, 40):
         s(d, X(dd), y0 - 12, f"-{dd}%" if dd else "at the peak", MUTED, 6.8, anchor="middle")
         d.add(Line(X(dd), y0 - 3, X(dd), y0, strokeColor=MUTED, strokeWidth=0.5))
-    s(d, X(1), Y(4) + 5, "full size: 4% risk per trade", ACCENT, 7.4, True)
-    s(d, X(8.5), Y(2) + 5, "2%", ACCENT, 7.4, True)
-    s(d, X(15.5), Y(1) + 5, "1%", ACCENT, 7.4, True)
-    s(d, X(20.5), Y(0.5) + 5, "0.5%", ACCENT, 7.4, True)
-    d.add(Rect(X(28), y0, X(32) - X(28), y1 - y0, fillColor=colors.HexColor("#f6d5d5"),
+    s(d, X(1), Y(6) + 5, "full size: 6% risk per trade", ACCENT, 7.4, True)
+    s(d, X(12.5), Y(3) + 5, "3%", ACCENT, 7.4, True)
+    s(d, X(20.5), Y(1.5) + 5, "1.5%", ACCENT, 7.4, True)
+    s(d, X(25.5), Y(0.75) + 5, "0.75%", ACCENT, 7.4, True)
+    d.add(Rect(X(40), y0, X(45) - X(40), y1 - y0, fillColor=colors.HexColor("#f6d5d5"),
                strokeColor=None))
-    s(d, (X(28) + X(32)) / 2, Y(2.2), "STOP:", RED, 7.4, True, "middle")
-    s(d, (X(28) + X(32)) / 2, Y(2.2) - 10, "no new", RED, 7, anchor="middle")
-    s(d, (X(28) + X(32)) / 2, Y(2.2) - 19, "trades", RED, 7, anchor="middle")
+    s(d, (X(40) + X(45)) / 2, Y(3.2), "STOP:", RED, 7.4, True, "middle")
+    s(d, (X(40) + X(45)) / 2, Y(3.2) - 10, "no new", RED, 7, anchor="middle")
+    s(d, (X(40) + X(45)) / 2, Y(3.2) - 19, "trades", RED, 7, anchor="middle")
     s(d, x0, h - 26, "risk per trade", MUTED, 7)
     return d
 

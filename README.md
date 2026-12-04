@@ -1,7 +1,7 @@
 # MoneyPrinter2: an automatic trading bot
 
 MoneyPrinter2 trades by itself on a **FOREX.com demo account** (practice money, 50,000 CAD)
-through **MetaTrader 5**. It watches four markets around the clock, opens a trade when one of its
+through **MetaTrader 5**. It watches five markets around the clock, opens a trade when one of its
 rules says "now", sends an automatic stop loss with every order, and closes the trade later.
 
 > **Status (Dec 2026):** running on the demo account since Nov 2026, no real money. Live trades so
@@ -47,16 +47,18 @@ happened about 1% of the time in the tests (longest 25 days).
 
 ## What to expect
 
-Whole-account backtest with today's settings (4% risk, compounding, risk brake, real margin, all costs):
+Whole-account backtest with today's settings (Dec 4 2026 "Aggressive max": 6% risk, compounding,
+risk brake, real margin, all costs, 5 markets):
 
 | Period | Average month | Worst drop from a peak |
 |---|---|---|
-| 2021–2023 | +5.1% | −17.7% |
-| 2024–2025 | +7.0% | −20.6% |
-| 2026 (Jan–Nov) | +11.7% | −12.7% |
+| 2021–2023 | +8.2% | −25.0% |
+| 2024–2025 | +9.5% | −27.4% |
+| 2026 (Jan–Nov) | +15.0% | −15.9% |
 
-Reshuffling the 2021–25 trades 500 ways: typical +5.3% a month, unlucky (1 in 10) +4.3%,
-and a 1-in-100 worst drop of −23%.
+Reshuffling the 2021–25 trades 1,000 ways: typical +7.2% a month, unlucky (1 in 10) +5.8%,
+a 1-in-100 worst drop of −31% and the deepest −32%. From $5,000 (minimum lot sizes modelled):
+2021–23 → $83.5k, 2024–25 → $47.8k, 2026 → $23.1k (`research/run_small_account.py`).
 
 - **Plan on about half the test numbers.** Real fills, delays and market changes are messier than the past.
 - **Drops of 20–30% from the peak will happen.** That is normal for this system, not a sign it is broken.
@@ -69,12 +71,14 @@ and a 1-in-100 worst drop of −23%.
 ## How it protects the money
 
 - **Every order carries its stop loss** at the broker, so a crash or power cut still leaves it protected.
-- **4% of the account at risk per trade** if the stop is hit.
-- **Risk brake:** 8% below the peak, trades shrink to 2% risk; 15% below, to 1%; 20% below, to 0.5%.
-- **Emergency stop:** 28% below the peak, no new trades at all.
-- **Total open risk** across all bots is capped at 12%, and margin use at 70% of equity.
+- **6% of the account at risk per trade** (S&P 500: 3%) if the stop is hit.
+- **Risk brake:** 12% below the peak, trades shrink to 3% risk; 20% below, to 1.5%; 25% below, to 0.75%.
+- **Emergency stop:** 40% below the peak, no new trades at all (never reached in 1,000 reshuffles).
+- **Total open risk** across all bots is capped at 25%, and margin use at 85% of equity. Margin is
+  checked when a trade opens; if every open trade hit its stop at once the margin level could fall to
+  ~88%, below FOREX.com's 100% stop-out.
 - **No new trades** 30 minutes either side of big news, or when the spread is over 2.5× normal.
-- **Daily loss limit:** no new trades for the rest of the day after a 6% loss.
+- **Daily loss limit:** no new trades for the rest of the day after a 9% loss.
 - **Real money is blocked** unless turned on twice (`--allow-live` and `live.allow_live: true`).
 
 ---
@@ -112,8 +116,6 @@ Hundreds of ideas were tested the same strict way (all costs, rules fixed before
 on years not used to design them). Only the strategies above passed. Rejected, among others:
 
 - The live strategies on other markets: stock indexes, silver, oil, 17 more currency pairs, commodities.
-- **S&P 500 dip-buying (IBS):** ran on the demo Nov 18 – Dec 3 2026, removed to keep 4 markets
-  (it added the least of the five).
 - Calendar patterns, opening-range breakouts, news trading, weekend gaps, carry trade, COT positioning.
 - **Stochastic oscillator** (190+ settings and 6 published variants): every one lost after costs.
 - **Box methods** (previous-day box, Darvas boxes), time-of-day, currency trend and value: 0 of 82 passed.
@@ -156,18 +158,19 @@ removed from the folder on Dec 3 2026; they are in git history (`git checkout 7f
 
 | Market bot | Strategy | Candles | Trades/yr | Risk | Magic | When |
 |---|---|---|---|---|---|---|
-| **EURUSD** | London Sweep + Breakout, 50-day trend filter | 15 min | ~20 | 4% | 12345 | entries 08:00–11:00 London; exits 16:00 (Sweep) / 20:00 (Breakout) |
-| **GBPUSD** | London Sweep + Breakout (SMT partner: EURUSD) | 5 min | ~38 | 4% | 12346 | same |
-| | Daily pullback (RSI-2, 200-day trend) | 1 h | ~13 | 4% | 12446 | decides daily, holds 1–10 days |
-| **XAUUSD** | Trend, 55-day breakout, buy-only | 1 h | ~5 | 4% | 12347 | decides daily, holds weeks |
-| | Trend, 20-day breakout, buy-only | 1 h | ~6 | 4% | 12447 | same |
-| | Add-on to the 55-day trend at +0.5R | 1 h | ~4 | 4% | 12547 | same |
-| | Add-on to the 20-day trend at +0.5R | 1 h | ~4 | 4% | 12647 | same |
-| **USDJPY** | Volatility breakout (open ± 0.9 × yesterday's range), both directions, second try after a stop-out | 15 min | ~30 | 4% | 12348 | entries 05:00–12:00 London, exit 21:00 |
+| **EURUSD** | London Sweep + Breakout, 50-day trend filter | 15 min | ~20 | 6% | 12345 | entries 08:00–11:00 London; exits 16:00 (Sweep) / 20:00 (Breakout) |
+| **GBPUSD** | London Sweep + Breakout (SMT partner: EURUSD) | 5 min | ~38 | 6% | 12346 | same |
+| | Daily pullback (RSI-2, 200-day trend) | 1 h | ~13 | 6% | 12446 | decides daily, holds 1–10 days |
+| **XAUUSD** | Trend, 55-day breakout, buy-only | 1 h | ~5 | 6% | 12347 | decides daily, holds weeks |
+| | Trend, 20-day breakout, buy-only | 1 h | ~6 | 6% | 12447 | same |
+| | Add-on to the 55-day trend at +0.5R | 1 h | ~4 | 6% | 12547 | same |
+| | Add-on to the 20-day trend at +0.5R | 1 h | ~4 | 6% | 12647 | same |
+| **USDJPY** | Volatility breakout (open ± 0.9 × yesterday's range), both directions, second try after a stop-out | 15 min | ~30 | 6% | 12348 | entries 05:00–12:00 London, exit 21:00 |
+| **SPX500** | S&P 500 IBS dip-buy: buy at 16:00 NY when the day closed in its bottom 20%, sell above the previous high or after 5 days | 1 h | ~45 | 3% | 12349 | decides daily; off Dec 3, back Dec 4 2026 |
 
 In `config.yaml`, a market's main strategies are its `pairs:` entry and each extra strategy is a
 `sleeves:` item under it (magic + 100 × sleeve number). A pair can override the global risk.
-SPX500 (magic 12349) is kept commented out in `config.yaml`.
+SPX500 (magic 12349) is back on since Dec 4 2026.
 
 ### How a bot picks between strategies
 
