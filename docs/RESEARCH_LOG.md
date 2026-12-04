@@ -1034,3 +1034,21 @@ $5,000 start, rounded to minimum sizes (FX 1,000 units, gold 0.1 oz, SPX 0.1), e
 
 Worst month -13.8%. Small accounts skip some FX trades in drawdowns (0.75% of a small balance is
 below one micro lot). Margin caveat in config.yaml (worst case ~88% margin level).
+
+## Dec 4 2026: audit of "Aggressive max" (research/run_risk_audit.py)
+
+1. Walk-forward: choosing among the 400 settings on 2021-23 alone picks "brake off, 7%", which
+   LOSES -12%/month in 2024-25 (drop -29%). Aggressive max ranked 15th on 2021-23. Loosening the
+   brake only looks safe because 2024-25 was seen when choosing.
+2. Edge decay (avg R per trade is +0.249; every trade lowered by k, 300 reshuffles):
+   k=0.1: old live 2.36%/mo (1-in-100 -26.6%), Sweet 80 2.41 (-27.0), Aggressive 2.77 (-35.2),
+   Aggressive max 2.90 (-35.4). k=0.2: all ~0%/mo; old live / Sweet -28.8%, Aggressive -36.6,
+   Aggressive max -40.7 with the -40% stop hit in 12%. k=0.3: all lose; old live -29.3%,
+   Aggressive max hits the stop in 100%. Extra risk pays +1.7%/mo if the edge holds, +0.5 if it is
+   40% smaller, and costs 8-12 extra points of drop if it is mostly gone.
+3. All-stops margin level in the actual history: old live never below 127%; Sweet 80 / Aggressive
+   (80% cap) lowest 105-110%, never below 100%; Aggressive max (85%) below 100% at 6 entries (worst
+   98.6%: gold main + add-ons + SPX500), below the 120% margin call at 318 entries.
+4. Days with a realised loss <= -9%: 2 in 2021-23 at Aggressive max (<= -6%: 28 in 2021-26).
+5. Most risk ever open at once: 16.2% (margin binds first); a 25% vs 18% open cap gives identical
+   results, so 18% costs nothing and caps unseen clustering.
