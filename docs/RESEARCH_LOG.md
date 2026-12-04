@@ -1015,3 +1015,22 @@ same drops. Caveat the simulator does not model: margin is checked only at entry
 every open trade hit its stop together (16% open risk), the margin level would fall to ~105%
 (FOREX.com margin call 120%, stop-out 100%); at 70% it is ~120%, at 75% ~112%. Gaps past the stop
 (weekend gold, news) could push that below 100%. Decision left to the user.
+
+## Dec 4 2026: "Aggressive max" applied (user's choice) + $5k start (research/run_small_account.py)
+
+Emergency stop per setting (1,000 reshuffles, no stop): deepest drop live -24.1 (28 is enough),
+Sweet -24, Middle -27.8 (-> 35), Aggressive -31.8 (-> 35), Aggressive max -32.2 (-> 40), brake off
+-56.1 (2024-25 actual -40.4). Applied: 6% risk (SPX500 3%), open cap 25%, brake 12/20/25% ->
+3/1.5/0.75%, margin cap 85%, max leverage 20, emergency stop 40%, daily loss limit 9% (the sim has
+none; 9 keeps 1.5 full losses as before). Gold min size 1 oz -> 0.1 oz (broker step).
+
+$5,000 start, rounded to minimum sizes (FX 1,000 units, gold 0.1 oz, SPX 0.1), each period from $5k:
+
+| | 2021-23 | 2024-25 | 2026 |
+|---|---|---|---|
+| old live, gold 1 oz | 4.55%/mo, -18.7% | 6.86%, -20.7% | 11.55%, -14.2% |
+| old live, gold 0.1 oz | 5.91%, -19.3% | 6.92%, -20.4% | 11.70%, -14.2% |
+| Aggressive max, gold 0.1 oz | 8.14%, -25.0% ($83.5k) | 9.45%, -27.3% ($47.8k) | 14.94%, -15.8% ($23.1k) |
+
+Worst month -13.8%. Small accounts skip some FX trades in drawdowns (0.75% of a small balance is
+below one micro lot). Margin caveat in config.yaml (worst case ~88% margin level).

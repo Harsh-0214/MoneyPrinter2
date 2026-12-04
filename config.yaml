@@ -24,15 +24,22 @@ costs:
                                      # raw/ECN accounts: often ~3.5 USD
 
 risk:
-  risk_per_trade_pct: 4.0     # % of equity lost if the stop is hit. Nov 14 2026: 3 -> 4% (EURUSD, GBPUSD,
+  risk_per_trade_pct: 6.0     # Dec 4 2026: 4 -> 6% with looser limits ("Aggressive max", user's choice;
+                              #   research/run_risk_limits.py + run_small_account.py). 5 markets, 2021-23 /
+                              #   2024-25 / 2026 avg month 8.20 / 9.51 / 15.01% (was 5.94 / 6.88 / 11.84), worst
+                              #   drop -25.0 / -27.4 / -15.9% (was -19.3 / -20.6 / -14.2); 1,000 reshuffles:
+                              #   typical 7.17%, unlucky 5.78%, 1-in-100 drop -30.8%, deepest -32.2%.
+                              # Before: Nov 14 2026: 3 -> 4% (EURUSD, GBPUSD,
                               #   GBP pullback; gold and USDJPY already 4%), chosen by the user with
                               #   USDJPY trend_sma: null. Was: 3% targets ~5%/month
                               #   (2021-25 sim with broker margin limits: avg 5.2%/mo, max DD -32%,
                               #   1-in-20 bad case -37%, 1-in-100 -46%; 2026: avg 4.9%/mo, DD -9%).
                               #   Was 1% (avg ~1.9%/mo, max DD -12%). Earlier note: (was 0.5; 1% backtest:
                               #   ~5.5%/yr, max DD -13.4% over 2021-25)
-  max_daily_loss_pct: 6.0     # kill switch: no new trades today after this loss (2 full losses at 3%)
-  max_leverage: 14            # hard cap on position notional / equity (70% of FOREX.com's 20:1 on FX)
+  max_daily_loss_pct: 9.0     # kill switch: no new trades today after this loss (1.5 full losses at 6%;
+                              #   was 6 at 4%. At 6 a single full 6% loss would stop the day)
+  max_leverage: 20            # hard cap on position notional / equity (= FOREX.com's 20:1 on FX). Was 14
+                              #   until Dec 4 2026 (Aggressive max)
   min_units: 1000             # size is rounded down to micro lots (1,000 units)
   min_stop_spreads: 0         # 0 = off. N = skip a trade whose stop is closer than N x the spread
                               #   (idea from day-trader-skill). Nov 2026: stops < 12 spreads averaged
@@ -225,13 +232,16 @@ pairs:
   - symbol: XAUUSD
     broker_symbol: XAUUSD        # FOREX.com gold has NO trailing dot
     risk:                        # Nov 12 2026 (run_portfolio.py, real margin, live-style brake):
-      risk_per_trade_pct: 4.0    #   gold + USDJPY at 4%, rest 3%: avg month 3.73 -> 3.92 (2021-23),
+      risk_per_trade_pct: 6.0    # Dec 4 2026: 4 -> 6% with the rest (Aggressive max). Nov 12 2026:
+                                 #   gold + USDJPY at 4%, rest 3%: avg month 3.73 -> 3.92 (2021-23),
                                  #   6.05 -> 6.34 (2024-25), 6.50 -> 7.03 (2026); max DD -16.0/-18.7/
                                  #   -10.5 -> -17.2/-19.7/-8.6. The brake still cuts to 2/1/0.5%.
     spread_pips: 8.0             # $0.80 (pip = $0.10), measured on the demo Nov 2026
     instrument:
       pip: 0.1
-      min_units: 1               # units = ounces; FOREX.com: 1 lot = 1 oz, min 0.1 lot
+      min_units: 0.1             # units = ounces; FOREX.com: 1 lot = 1 oz, min 0.1 lot, step 0.1. Was 1
+                                 #   until Dec 4 2026: whole ounces skipped/shrank many gold trades on small
+                                 #   accounts ($5k sim 2021-23: 4.55 -> 5.91%/month at live settings)
     data:
       path: data/XAUUSD_M1_histdata.csv
       source_tz: "UTC"
@@ -320,7 +330,7 @@ pairs:
   - symbol: USDJPY
     spread_pips: 1.6             # FOREX.com demo, Nov 2026
     risk:
-      risk_per_trade_pct: 4.0    # see XAUUSD (Nov 12 2026)
+      risk_per_trade_pct: 6.0    # see XAUUSD (Dec 4 2026: 4 -> 6%)
     instrument:
       pip: 0.01
       min_units: 1000
@@ -379,7 +389,8 @@ pairs:
     broker_symbol: SPX500        # FOREX.com: no trailing dot; 1 lot = $1 a point, min 0.1 lot, 10% margin
     spread_pips: 10.0            # 1.0 index point (pip = 0.1); broker median 0.6: pessimistic
     risk:
-      risk_per_trade_pct: 2.0    # of equity lost if the catastrophic stop is hit. run_ibs_portfolio.py (whole
+      risk_per_trade_pct: 3.0    # Dec 4 2026: 2 -> 3% (half the FX risk, as tested in run_risk_limits.py).
+                                 # Of equity lost if the catastrophic stop is hit. run_ibs_portfolio.py (whole
                                  #   account, real 10% margin): avg month 5.05/7.03/11.79 -> 5.95/7.10/11.88
                                  #   (2021-23/2024-25/2026), max DD -17.7/-20.6/-12.7 -> -19.5/-20.6/-14.2;
                                  #   reshuffled 1-in-100 DD -23.4 -> -23.0. 3% lowers 2026: 2% kept.
@@ -425,18 +436,24 @@ live:
   symbol_suffix: "."         # FOREX.com Canada uses a trailing dot (EURUSD., GBPUSD.)
   server_tz: "Europe/Helsinki"  # broker server timezone (MT5 uses this for bar timestamps)
   magic: 12345               # base magic; each pair uses magic + its index in pairs:
-  max_open_risk_pct: 12.0    # portfolio cap: all bots' open risk combined (on equity_cap); 4 trades at 3%
-  max_margin_used_pct: 70.0  # shrink/skip entries so all open trades use <= 70% of equity as margin
+  max_open_risk_pct: 25.0    # portfolio cap: all bots' open risk combined (on equity_cap). Was 12 until
+                             #   Dec 4 2026 (Aggressive max: about 4 trades at 6%)
+  max_margin_used_pct: 85.0  # shrink/skip entries so all open trades use <= 85% of equity as margin.
+                             #   Was 70 until Dec 4 2026. RISK: checked at entry only; if every open trade
+                             #   hit its stop together the margin level could fall to ~88%, below the
+                             #   broker's 100% stop-out (at 70% it was ~126%)
                              #   (FOREX.com stops out at 100% margin level, margin call at 120%)
   max_spread_mult: 2.5       # skip a new entry if the live spread > 2.5x the pair's normal spread_pips
                              #   (EURUSD 3.5 pips, GBPUSD 5.0, gold $2.00)
   risk_brake:                # smaller trades while the account is below its peak (% of equity_cap):
-    - [8, 2.0]               #   8% down -> 2% risk per trade
-    - [15, 1.0]              #   15% down -> 1%
-    - [20, 0.5]              #   20% down -> 0.5%. Full 3% again once back within 8% of the peak.
+    - [12, 3.0]              #   12% down -> 3% risk per trade   (Dec 4 2026 "loose" brake; was
+    - [20, 1.5]              #   20% down -> 1.5%                  8/15/20% -> 2/1/0.5%)
+    - [25, 0.75]             #   25% down -> 0.75%. Full risk again once back within 12% of the peak.
                              # Nov 2026, 3,000 reshuffles of 2021-25 trades: avg ~4.2-4.5%/month,
                              #   worst 1-in-100 drawdown -24.8%, none past -30% (flat 3%: 41% did).
-  max_drawdown_pct: 28.0     # last resort: no new trades at all 28% below the peak (open trades
+  max_drawdown_pct: 40.0     # Dec 4 2026: 28 -> 40 (Aggressive max: deepest of 1,000 reshuffles -32.2%,
+                             #   so 40 never fires in the tests; 28 fired in ~15%). Before:
+                             # last resort: no new trades at all 28% below the peak (open trades
                              #   at 0.5% risk can't take it past 30%). Never reached in the tests.
                              #   below its peak. Resume: delete data/state/peak_equity.json
   equity_cap: null           # null = size on the REAL account equity, so profits compound (and losses
