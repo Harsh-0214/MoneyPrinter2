@@ -986,3 +986,32 @@ avg month / worst drop; Breakout win rate and R in 2021-23:
 0 of 11 pass. Tighter stops from the entry get hit by normal noise (win rate 24-36%); the range
 wall is where the breakout is actually proven wrong. Without the wait every stop type loses money
 in 2021-23. Live (10:30, range wall) kept.
+
+## Dec 4 2026: more risk with looser limits (research/run_risk_limits.py)
+
+Five markets (SPX500 back, at half the FX risk). Grid: risk 4-8% x open-risk cap 12-30% x brake
+(live / scaled with risk / loose: brakes at 12/20/25% / off) x margin cap 70/85% x max leverage
+14/20 = 400 settings on 2021-23 / 2024-25 / 2026, then 300 reshuffled 2021-25 orders (paired).
+169 raise the avg month in all 3 periods, 23 of them without a drop more than 2 points deeper.
+
+Finding: the MARGIN cap is what holds returns back (gold uses 22% margin), not the risk %.
+
+| Setting (risk / open cap / brake / margin / leverage) | 2021-23 | 2024-25 | 2026 | Reshuffled typical / unlucky | 1-in-100 drop |
+|---|---|---|---|---|---|
+| live 4 / 12 / live / 70 / 14 | 5.94 / -19.3 | 6.88 / -20.6 | 11.84 / -14.2 | 5.55 / 4.51 | -23.7 |
+| 4 / 12 / live / 80 / 14 | 6.20 / -19.5 | 7.38 / -20.6 | 12.06 / -14.7 | 5.82 / 4.81 | -23.2 |
+| 5 / 16 / live / 75 / 14 | 6.12 / -19.1 | 8.19 / -20.2 | 11.97 / -14.7 | 5.84 / 4.75 | -23.8 |
+| **5 / 16 / live / 80 / 14** | **6.74 / -19.5** | **8.35 / -20.2** | **12.32 / -15.2** | **6.04 / 4.81** | **-23.4** |
+| 5 / 16 / live / 85 / 14 | 6.84 / -19.9 | 8.83 / -20.2 | 12.70 / -15.4 | 6.12 / 4.93 | -23.3 |
+| 6 / 20 / scaled / 80 / 14 | 6.50 / -23.5 | 8.95 / -23.6 | 13.12 / -13.7 | 6.52 / 5.07 | -26.7 |
+| 6 / 25 / loose / 80 / 20 | 7.67 / -25.0 | 9.22 / -27.1 | 14.29 / -15.0 | 7.01 / 5.13 | -28.8 |
+| 6 / 25 / loose / 85 / 20 (top) | 8.20 / -25.0 | 9.51 / -27.4 | 15.01 / -15.9 | 7.25 / 5.46 | -28.7 |
+| brake off (any) | | 2024-25 -12 to -15 | | unlucky -1.8 to 1.6 | -32 to -37, 14-52% past -30 |
+
+Brake off is ruled out (2024-25 loses money, up to half of reshuffles pass -30%). The loose brake
+gives the most but its typical drop (-26%) sits next to the -28% emergency stop. The sweet spot is
+5% risk, 16% open cap, live brake, 80% margin: better in every period and on reshuffles with the
+same drops. Caveat the simulator does not model: margin is checked only at entry. At 80% used, if
+every open trade hit its stop together (16% open risk), the margin level would fall to ~105%
+(FOREX.com margin call 120%, stop-out 100%); at 70% it is ~120%, at 75% ~112%. Gaps past the stop
+(weekend gold, news) could push that below 100%. Decision left to the user.
