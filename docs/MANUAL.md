@@ -36,11 +36,12 @@ Trades, skipped setups and a daily summary arrive as messages. One-time setup: `
 
 | Setting | Value | Key |
 |---|---|---|
-| Risk per trade | 4% of equity | `risk.risk_per_trade_pct` |
-| Risk brake | 2% / 1% / 0.5% at −8 / −15 / −20% | `live.risk_brake` |
-| Emergency stop | no new trades at −28% | `live.max_drawdown_pct` |
-| Open risk / margin caps | 12% / 70% | `live.max_open_risk_pct`, `live.max_margin_used_pct` |
-| Daily loss limit | 6% | `risk.max_daily_loss_pct` |
+| Risk per trade | 6% of equity (S&P 500: 3%) | `risk.risk_per_trade_pct` |
+| Risk brake | 3% / 1.5% / 0.75% at −12 / −20 / −25% | `live.risk_brake` |
+| Emergency stop | no new trades at −40% | `live.max_drawdown_pct` |
+| Open risk / margin caps | 25% / 85% | `live.max_open_risk_pct`, `live.max_margin_used_pct` |
+| Daily loss limit | 9% | `risk.max_daily_loss_pct` |
+| Max leverage | 20:1 | `risk.max_leverage` |
 | News pause / spread limit | ±30 min / 2.5× normal | `live.max_spread_mult` |
 | Real money | blocked unless turned on twice | `--allow-live` + `live.allow_live` |
 
