@@ -12,9 +12,12 @@ Easier reading, as PDFs in `docs/pdf/` (rebuild with `python docs/build_docs.py`
 
 | PDF | For |
 |---|---|
-| **MoneyPrinter2_Guide.pdf** | Anyone. How the bot works, each strategy with a diagram, why it works, what to expect. |
-| **MoneyPrinter2_Manual.pdf** | Running it. This README: day-to-day use, settings, setup, technical reference. |
-| **MoneyPrinter2_Research_Log.pdf** | Every test that was run, its rules and its result. |
+| **MoneyPrinter2_Guide.pdf** (5 pages) | Anyone. Each strategy shown on a real backtest trade, results charts, safety rules. |
+| **MoneyPrinter2_Manual.pdf** (2 pages) | Running it day to day: start/stop, Telegram, checks, key settings. |
+| **MoneyPrinter2_Research.pdf** (2 pages) | What was tested, what made it in, why most ideas failed. |
+
+Sources: `docs/GUIDE.md`, `docs/MANUAL.md`, `docs/RESEARCH_SUMMARY.md`. The charts are drawn from
+`data/cache/` and `results/` by `docs/charts.py`.
 
 ---
 
@@ -58,8 +61,8 @@ and a 1-in-100 worst drop of −23%.
 - **Plan on about half the test numbers.** Real fills, delays and market changes are messier than the past.
 - **Drops of 20–30% from the peak will happen.** That is normal for this system, not a sign it is broken.
 - **About half of all trades lose.** It makes money because winners are bigger than losers.
-- **Gold makes most of the profit** (about 3/4 in 2025). Years when gold doesn't trend
-  (2021–23) are much weaker.
+- **Gold and USDJPY make most of the profit**, and which one leads changes: USDJPY in 2021–23,
+  gold in 2024–25 (about 2/3 of the R won), both in 2026.
 
 ---
 
@@ -283,7 +286,8 @@ fxbot/
   strategies/             london_sweep, london_breakout, trend_follow (gold), daily_patterns
                           (pullback, USDJPY breakout); the others were tested and are unused
 mt5/FxbotOverlay.mq5      chart indicator
-docs/                     RESEARCH_LOG.md, RESEARCH_HISTORY.md, GUIDE.md, build_docs.py, pdf/
+docs/                     GUIDE.md, MANUAL.md, RESEARCH_SUMMARY.md (PDF sources), build_docs.py, charts.py,
+                          pdf/, and the full RESEARCH_LOG.md + RESEARCH_HISTORY.md
 tests/                    139 unit tests
 results/                  live_trades.csv, fidelity_*.csv, expected_stats.json, cached backtest trades
 ```
