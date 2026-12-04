@@ -943,3 +943,21 @@ hold in both halves (London when yesterday closed on the wrong side of the 50-da
 +0.20 / +0.01R), tested on the whole account even though found on all the data: none pass
 (e.g. USDJPY skip: 4.52 / 6.44 / 13.58% vs 5.05 / 7.03 / 11.65%); all three together 5.21 / 6.43 / 13.02%.
 Losses are the cost of the winners: any rule that skips losers skips about as much winning R.
+
+## Dec 4 2026: London Breakout entry time (research/run_breakout_timing.py)
+
+Prompted by the Dec 4 GBPUSD sell: broke down at 08:45, entered 10:35 after a bounce, stopped by
+NFP. Breakout only (Sweep and the rest live), whole account at 4%, avg month / worst drop:
+
+| Entry | 2021-23 | 2024-25 | 2026 | Breakout trades / R (2021-23) |
+|---|---|---|---|---|
+| **10:30 (live)** | **4.90 / -17.7** | **7.03 / -20.6** | 10.44 / -12.7 | 181 / +27.5R |
+| first close outside | 1.34 / -24.5 | 6.26 / -24.9 | 5.10 / -19.9 | 426 / +4.2R |
+| 09:00 | 1.57 / -20.4 | 5.57 / -20.8 | 11.36 / -10.0 | 195 / -3.3R |
+| 09:30 | 2.19 / -20.1 | 5.21 / -21.3 | 12.26 / -8.4 | 220 / +7.1R |
+| 10:00 | 2.97 / -21.4 | 5.46 / -22.8 | 11.47 / -8.4 | 202 / +11.6R |
+
+0 of 4 pass. Entering on the first break more than doubles the trades and keeps only a sixth of the
+R: most early breaks fall back into the range, and the 10:30 "still outside?" check is what filters
+them. Earlier decision times only win in 2026. On Dec 4 itself an 08:45 entry would have been at
+1.29254 vs 1.29251: same trade. Live 10:30 kept.
