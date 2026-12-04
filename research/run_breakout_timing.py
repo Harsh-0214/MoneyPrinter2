@@ -12,6 +12,9 @@ Variants (Breakout only; the Sweep and everything else stay live):
   10:30   live
 EURUSD + GBPUSD units are re-run; the other units come from the cached trades. Judged on the
 whole account in the three periods with the usual pass rule.
+Round 2 (default run): stop from the entry price - range wall (live), range middle, 3 or 6 x ATR
+of the strategy's candles, or a fixed 20 / 30 pips - each with the 10:30 and first-break entry.
+Target stays 2 x the stop distance from the entry. `--timing` re-runs round 1.
 """
 import copy
 import os
@@ -30,7 +33,12 @@ from fxbot.strategies import london_breakout as lb  # noqa: E402
 
 LIVE = {"EURUSD", "GBPUSD", "XAUUSD", "USDJPY"}
 PERIODS = [("hist", "2021", "2024"), ("hist", "2024", "2026"), ("mt5", "2026", "2027")]
-VARIANTS = ["10:30", "first", "09:00", "09:30", "10:00"]
+TIMINGS = ["10:30", "first", "09:00", "09:30", "10:00"]
+# Dec 4 2026 round 2: stops measured from the entry price instead of the range wall
+STOPS = [("range", None), ("mid", None), ("atr", 3), ("atr", 6), ("pips", 20), ("pips", 30)]
+VARIANTS = [(e, m, x) for e in ("10:30", "first") for m, x in STOPS]
+if "--timing" in sys.argv:
+    VARIANTS = [(e, "range", None) for e in TIMINGS]
 
 _orig_update = lb.LondonBreakout._update_state
 
@@ -58,6 +66,17 @@ def _patched_init(self, cfg, *a, **k):
 
 
 lb.LondonBreakout.__init__ = _patched_init
+_orig_stop = lb.LondonBreakout._stop_price
+
+
+def _patched_stop(self, side, entry_est, bar, spread_px):
+    """'pips' mode: a fixed distance from the entry price."""
+    if self.stop_mode == "pips":
+        return entry_est - side * self.atr_mult * self.pip
+    return _orig_stop(self, side, entry_est, bar, spread_px)
+
+
+lb.LondonBreakout._stop_price = _patched_stop
 
 
 def london_trades(cfg, source, bars, variant):
@@ -78,10 +97,14 @@ def london_trades(cfg, source, bars, variant):
         for s in c["strategies"]["morning"]:
             if s["name"] == "london_breakout":
                 found += 1
-                if variant == "first":
+                entry, mode, mult = variant
+                if entry == "first":
                     s["defer_until"], s["_first_mode"] = "08:00", True
                 else:
-                    s["defer_until"] = variant
+                    s["defer_until"] = entry
+                s["stop_mode"] = mode
+                if mult is not None:
+                    s["atr_stop_mult"] = mult
         assert found == 1, (u["key"], found)
         t, eq = run_backtest(bars[u["key"]], c)
         t = t.copy()
@@ -107,7 +130,7 @@ def main():
     rows, brk = [], []
     for v in VARIANTS:
         lon = {s: london_trades(cfg, s, bars[s], v) for s in ("hist", "mt5")}
-        r = {"variant": v}
+        r = {"variant": f"{v[0]} {v[1]}{v[2] or ''}"}
         for k, (src, a, b) in enumerate(PERIODS):
             other = cached[src][~cached[src].unit.isin(["EURUSD", "GBPUSD"])]
             t = pd.concat([other, lon[src]], ignore_index=True)
@@ -118,12 +141,13 @@ def main():
             r[f"m{k}"], r[f"dd{k}"] = s_["geo_month"], s_["maxdd"]
             lt = lon[src][(lon[src].entry_time >= a) & (lon[src].entry_time < b)]
             br = lt[lt.tag.str.contains("break")]
+            r[f"brk_win{k}"] = round((br.r_multiple > 0).mean() * 100) if len(br) else 0
             r[f"brk_n{k}"], r[f"brk_R{k}"] = len(br), round(br.r_multiple.sum(), 1)
             r[f"lon_R{k}"] = round(lt.r_multiple.sum(), 1)
         rows.append(r)
         print(r, flush=True)
     df = pd.DataFrame(rows)
-    base = df[df.variant == "10:30"].iloc[0]
+    base = df[df.variant == "10:30 range"].iloc[0]
     df["pass"] = [all(r[f"m{k}"] > base[f"m{k}"] and r[f"dd{k}"] >= base[f"dd{k}"] - 2 for k in range(3))
                   for _, r in df.iterrows()]
     pd.set_option("display.width", 220)

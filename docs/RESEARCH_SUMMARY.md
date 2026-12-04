@@ -35,7 +35,7 @@ What was tested, what made it in, and why most ideas failed. Every test in full:
 | Stopping after losses, closing trades early when they start badly | lower returns, no smaller drops |
 | Different risk per strategy (625 mixes of 2–6%) | same as 4% everywhere once trade order is reshuffled |
 | Indicator filters to skip losers (ADX, dollar, trend, volatility, stretch) | 0 of 19: each skips as much winning R as losing |
-| Entering the London Breakout earlier (first break, 09:00, 09:30, 10:00) | 0 of 4: early breaks mostly fail; 10:30 filters them |
+| Entering the London Breakout earlier, or stops a fixed distance from the entry | 0 of 15: early breaks mostly fail; tighter stops get hit by noise |
 
 ## Why most ideas fail
 

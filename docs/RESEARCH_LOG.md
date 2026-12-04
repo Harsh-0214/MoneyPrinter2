@@ -961,3 +961,28 @@ NFP. Breakout only (Sweep and the rest live), whole account at 4%, avg month / w
 R: most early breaks fall back into the range, and the 10:30 "still outside?" check is what filters
 them. Earlier decision times only win in 2026. On Dec 4 itself an 08:45 entry would have been at
 1.29254 vs 1.29251: same trade. Live 10:30 kept.
+
+### Round 2: stops measured from the entry price, with and without the 10:30 wait
+
+Asked for after the Dec 4 trade: stop a fixed distance from the entry instead of at the range
+wall, and entering on the first break. Target always 2 x the stop distance. Whole account at 4%,
+avg month / worst drop; Breakout win rate and R in 2021-23:
+
+| Entry / stop | 2021-23 | 2024-25 | 2026 | Win %, R (2021-23) |
+|---|---|---|---|---|
+| **10:30, range wall (live)** | **4.90 / -17.7** | **7.03 / -20.6** | 10.44 / -12.7 | 50%, +27.5R |
+| 10:30, range middle | 2.38 / -18.6 | 4.16 / -23.0 | 10.88 / -10.7 | 35%, +8.5R |
+| 10:30, 3 x ATR | 4.15 / -13.9 | 4.55 / -20.5 | 10.16 / -9.8 | 36%, +12.6R |
+| 10:30, 6 x ATR | 4.22 / -21.4 | 5.55 / -20.6 | 10.40 / -14.6 | 50%, +17.2R |
+| 10:30, 20 pips | 2.65 / -20.9 | 3.31 / -21.8 | 10.09 / -13.5 | 30%, +0.7R |
+| 10:30, 30 pips | 4.84 / -18.5 | 5.22 / -20.1 | 10.22 / -11.1 | 43%, +20.7R |
+| first break, range wall | 1.34 / -24.5 | 6.26 / -24.9 | 5.10 / -19.9 | 42%, +4.2R |
+| first break, range middle | -0.99 / -28.1 | 5.12 / -22.1 | 5.60 / -16.5 | 27%, -54.0R |
+| first break, 3 x ATR | -1.70 / -18.3 | 4.70 / -22.3 | 5.63 / -16.7 | 26%, -59.5R |
+| first break, 6 x ATR | -0.33 / -28.1 | 6.79 / -25.3 | 5.05 / -18.3 | 40%, -21.1R |
+| first break, 20 pips | -0.94 / -28.0 | 2.97 / -22.8 | 5.04 / -17.9 | 24%, -64.4R |
+| first break, 30 pips | 0.63 / -28.1 | 4.52 / -25.4 | 5.02 / -17.9 | 35%, -21.5R |
+
+0 of 11 pass. Tighter stops from the entry get hit by normal noise (win rate 24-36%); the range
+wall is where the breakout is actually proven wrong. Without the wait every stop type loses money
+in 2021-23. Live (10:30, range wall) kept.
