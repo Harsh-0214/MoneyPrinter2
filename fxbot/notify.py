@@ -10,7 +10,8 @@ fills in the chat id). Settings in config.yaml under live.telegram:
 
 What is sent: trade wanted / sized / sent / filled, stop moves, trade closed with P/L,
 skipped trades (news, spread, margin, risk cap, "did not trade" rules), the risk brake,
-the emergency stop, errors and reconnects, bot started. Not sent: MT5 price lines and
+the emergency stop, errors and reconnects, bot started, and broker outages (one message
+for all markets when it starts, one when it ends: see fxbot/outage.py). Not sent: MT5 price lines and
 "checked the new candle" lines (too many).
 
 Sending happens on a background thread: lines arriving within 3 seconds go out as one
@@ -76,8 +77,15 @@ class TelegramHandler(logging.Handler):
         r = requests.post(url, json=payload, timeout=10)
         r.raise_for_status()
 
-    def _send(self, lines):
-        payload = {"chat_id": self.chat_id, "text": f"[{self.market}]\n" + "\n".join(lines)[:3900],
+    def alert(self, text):
+        """A standalone message for every market (e.g. broker outage); never blocks."""
+        try:
+            self._q.put_nowait(("alert", text))
+        except Exception:
+            pass
+
+    def _send(self, lines, header=None):
+        payload = {"chat_id": self.chat_id, "text": f"[{header or self.market}]\n" + "\n".join(lines)[:3900],
                    "disable_web_page_preview": True}
         for attempt in (1, 2):
             try:
@@ -100,7 +108,11 @@ class TelegramHandler(logging.Handler):
                     lines.append(self._q.get(timeout=max(0.05, end - time.time())))
                 except queue.Empty:
                     break
-            self._send(lines)
+            for item in [x for x in lines if isinstance(x, tuple)]:
+                self._send([item[1]], header="All markets")
+            lines = [x for x in lines if not isinstance(x, tuple)]
+            if lines:
+                self._send(lines)
 
     def flush_now(self, timeout=10):
         """Tests / shutdown: wait until the queue is drained."""
@@ -110,13 +122,24 @@ class TelegramHandler(logging.Handler):
         time.sleep(self.batch + 0.2)
 
 
+_handler = None
+
+
+def alert(text):
+    """Send one standalone Telegram message (no-op when Telegram is off)."""
+    if _handler is not None:
+        _handler.alert(text)
+
+
 def attach(market, cfg_live):
     """Attach to the narration and error logs if Telegram is configured. Returns the handler or None."""
     tg = (cfg_live or {}).get("telegram") or {}
     token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
     if not tg.get("enabled", True) or not token or not chat:
         return None
+    global _handler
     h = TelegramHandler(token, chat, market, bool(tg.get("skips", True)), bool(tg.get("daily_summary", True)))
+    _handler = h
     logging.getLogger("fxbot.narrate").addHandler(h)
     logging.getLogger("fxbot").addHandler(_ErrorsOnly(h))   # errors from the technical log too
     return h

@@ -939,7 +939,9 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
                     cfg["risk"].get("news_blackout_minutes", 30), "/".join(curr or ["all"]))
     market_magics = {r.unit["magic"] for r in runners}
 
+    from fxbot import notify, outage
     failures = 0
+    in_outage = False
     while True:
         try:
             ti = mt5.terminal_info() if mt5.initialize() else None
@@ -1041,8 +1043,16 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
             _draw_history()
             log.info("Bot started. equity=%.2f", runners[0].broker.equity())
             failures = 0
+            back = outage.report_up()           # one "it's back" message for all bots
+            if back:
+                notify.alert(back)
+            if in_outage or back:
+                narrate.say("The broker connection is back. Trading again.")
+            in_outage = False
             while True:
                 _sleep_to_next_bar()
+                if not outage.connected(mt5):   # lost the broker: wait quietly (see except below)
+                    raise RuntimeError("MetaTrader lost its connection to the broker")
                 for r in runners:
                     r.step(mt5)
                 b = runners[0].broker
@@ -1091,6 +1101,25 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
             break
 
         except Exception as exc:
+            reason = outage.diagnose(mt5)
+            if reason:
+                # Broker/MetaTrader connection down: not a bug. Wait and retry every minute,
+                # never give up, and keep it off the phone except one shared outage message.
+                log.warning("Broker connection down (%s): %s. Retrying in 60s.", reason, str(exc)[:200])
+                if not in_outage:
+                    narrate.say("Can't reach the broker (%s). Waiting for it to come back; "
+                                "retrying every minute.", reason)
+                in_outage = True
+                failures = 0
+                msg = outage.report_down(reason)
+                if msg:
+                    notify.alert(msg)
+                try:
+                    mt5.shutdown()
+                except Exception:
+                    pass
+                time.sleep(60)
+                continue
             failures += 1
             log.error("Error (failure %d/5): %s", failures, exc, exc_info=True)
             narrate.say("Something went wrong (%s). Reconnecting in 60 seconds (attempt %d of 5).",
