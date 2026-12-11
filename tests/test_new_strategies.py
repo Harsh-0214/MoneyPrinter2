@@ -151,3 +151,25 @@ def test_lock_profit_moves_the_stop_once_from_the_original_risk():
     assert abs(b.moves[0] - (1.30400 - 0.1 * 0.01056)) < 1e-9
     assert not lock_profit(pos, b, 1.2800, 1.0, 0.1)              # already moved: never again
     assert not lock_profit(pos, b, 1.2800, 0.0, 0.1)              # 0 = off
+
+
+def test_pullback_with_open_trade_survives_the_first_replayed_candle(monkeypatch):
+    """Dec 11 2026: a restart while a Pullback trade was open crashed on the first replayed
+    candle (new day, but no completed day yet) and the GBPUSD bot looped for hours."""
+    from types import SimpleNamespace
+    import numpy as np
+    from fxbot.strategies.daily_patterns import DailyPullback
+
+    pos = SimpleNamespace(side=-1, entry_price=1.304, stop_loss=1.31456, tag="dpb_short",
+                          comment="daily_pullback", magic=0, units=1, risk_per_unit=0.01056)
+
+    class B:
+        def position(self): return pos
+        def update_stop(self, p): pass
+        def close_position(self, why): raise AssertionError("must not close on replay start")
+
+    s = DailyPullback({"trend_sma": 200}, 0.0001)
+    bar = SimpleNamespace(open=1.29, high=1.291, low=1.289, close=1.2905)
+    import fxbot.strategies.daily_patterns as dp
+    monkeypatch.setattr(dp, "manages", lambda p, name: True)   # isolate from ownership rules
+    s.propose(bar, np.datetime64("2026-12-01"), 60, B(), None)   # used to raise IndexError

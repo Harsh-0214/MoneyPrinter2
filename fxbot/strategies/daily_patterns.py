@@ -122,7 +122,7 @@ class DailyPullback:
         pos = broker.position()
         if pos is not None and manages(pos, self.NAME):
             lock_profit(pos, broker, bar.close, self.protect_at, self.protect_lock)
-            if new_day:
+            if new_day and self.d.days:     # first replayed candle at startup: no completed day yet
                 self.held += 1
                 sma = self.d.sma(self.exit_sma)
                 last = self.d.days[-1][3]
