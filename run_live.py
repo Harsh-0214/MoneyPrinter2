@@ -356,18 +356,39 @@ def stalled(last_bar_start, timeframe, now_utc):
     return now - (pd.Timestamp(last_bar_start) + tf) > allowed
 
 
+def _utc(t):
+    """Any timestamp (naive = UTC, as server_ts_to_utc returns) -> tz-aware UTC."""
+    import pandas as pd
+    t = pd.Timestamp(t)
+    return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
+
+
 class _NoOrderBroker:
     """Used while replaying today's bars at startup: state only, no orders."""
 
     def __init__(self, broker):
         self._b = broker
         self.trades = []
+        self.now = None             # time of the bar being replayed
+        self.missed_exit = None     # (bar time, reason): an exit came due while the bot was down
 
     def equity(self): return self._b.equity()
-    def position(self): return self._b.position()
+
+    def position(self):
+        """The live position, but only from the bar it was opened on: before that the strategy
+        must see no trade, so its state (days held, etc.) matches what happened."""
+        p = self._b.position()
+        if p is not None and self.now is not None and getattr(p, "entry_time", None) is not None:
+            if _utc(self.now) < _utc(p.entry_time):
+                return None
+        return p
+
     def current_spread_pips(self): return self._b.current_spread_pips()
     def submit(self, order): return False
-    def close_position(self, reason=""): pass
+
+    def close_position(self, reason=""):
+        if self.missed_exit is None and self.position() is not None:
+            self.missed_exit = (self.now, reason)
     def update_stop(self, new_stop_price, take_profit=None): pass
 
 
@@ -670,12 +691,20 @@ class StrategyRunner:
         if bars is not None:
             for bar in bars.itertuples():
                 day, lmin = _london_local(bar.Index.to_pydatetime())
+                replay.now = bar.Index
                 self.cur_day = day
                 self.fired_day = route_morning(self.morning, bar, day, lmin, replay, self.risk,
                                                self.fired_day, self.slot_limit)
                 self.last_ts = bar.Index
         self._skip_seen = set()
         self._collect_skips(None)                  # replayed history: old skips are not narrated
+        if replay.missed_exit and broker.position() is not None:
+            # The strategy's exit came due while the bot was down (outage, crash, restart):
+            # do it now instead of silently holding a trade the rules say is finished.
+            when, why = replay.missed_exit
+            narrate.say("%s: its exit (%s) came due at %s while the bot was down; closing the "
+                        "trade now.", self.label, why or "exit", _utc(when).strftime("%a %d %b %H:%M UTC"))
+            broker.close_position(f"{why or 'exit'} (late: bot was down)")
         if broker.position() is not None and self.cur_day is not None:
             self.fired_day = self.cur_day           # a position from today uses the slot
             for s in self.morning:

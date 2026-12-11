@@ -219,3 +219,22 @@ def test_collect_shadow_logs_and_appends_csv(tmp_path, caplog):
     d = pd.read_csv(path)
     assert len(d) == 1 and d.verdict[0] == "SKIP" and d.unit[0] == "Breakout"
     assert "SHADOW rule H would SKIP" in caplog.text
+
+
+def test_replay_hides_the_trade_before_it_opened_and_catches_a_missed_exit():
+    """Dec 11 2026: the Pullback exit came due while the bot was down and replay threw it away."""
+    import pandas as pd
+    from types import SimpleNamespace
+    import run_live as RL
+    pos = SimpleNamespace(side=-1, entry_time=pd.Timestamp("2026-12-10 01:00"))   # naive = UTC
+    real = SimpleNamespace(position=lambda: pos)
+    rep = RL._NoOrderBroker(real)
+    rep.now = pd.Timestamp("2026-12-09 12:00", tz="UTC")
+    assert rep.position() is None                       # trade didn't exist yet
+    rep.close_position("pullback_exit")
+    assert rep.missed_exit is None                      # no trade -> nothing missed
+    rep.now = pd.Timestamp("2026-12-11 00:00", tz="UTC")
+    assert rep.position() is pos
+    rep.close_position("pullback_exit")
+    rep.close_position("time_exit")
+    assert rep.missed_exit == (rep.now, "pullback_exit")   # the first one counts
