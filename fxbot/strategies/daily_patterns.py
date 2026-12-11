@@ -11,7 +11,7 @@ from datetime import time, timedelta
 from typing import Optional
 
 from ..brokers.base import Order
-from .proposal import TradeProposal, manages, move_stop_to_breakeven
+from .proposal import TradeProposal, lock_profit, manages, move_stop_to_breakeven
 
 
 def _minutes(hhmm):
@@ -110,6 +110,9 @@ class DailyPullback:
         self.atr_n = int(cfg.get("atr_days", 20))
         self.long_only = cfg.get("long_only", False)
         self.score = float(cfg.get("score", 55))
+        # profit lock: at +protect_at_r R (bar close), stop -> entry + protect_lock_r R (0 = off)
+        self.protect_at = float(cfg.get("protect_at_r", 0.0))
+        self.protect_lock = float(cfg.get("protect_lock_r", 0.0))
         self.d = _Daily()
         self.held = 0
         self.pending = 0
@@ -118,6 +121,7 @@ class DailyPullback:
         new_day = self.d.update(bar, local_day)
         pos = broker.position()
         if pos is not None and manages(pos, self.NAME):
+            lock_profit(pos, broker, bar.close, self.protect_at, self.protect_lock)
             if new_day:
                 self.held += 1
                 sma = self.d.sma(self.exit_sma)

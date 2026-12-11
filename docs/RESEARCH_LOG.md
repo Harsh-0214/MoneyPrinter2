@@ -1052,3 +1052,25 @@ below one micro lot). Margin caveat in config.yaml (worst case ~88% margin level
 4. Days with a realised loss <= -9%: 2 in 2021-23 at Aggressive max (<= -6%: 28 in 2021-26).
 5. Most risk ever open at once: 16.2% (margin binds first); a 25% vs 18% open cap gives identical
    results, so 18% costs nothing and caps unseen clustering.
+
+## Dec 11 2026 - Profit lock on GBPUSD Pullback and SPX500 IBS (`research/run_protect_stop.py`): not adopted
+
+The only two live strategies without a breakeven / trailing stop (London and USDJPY already move
+to breakeven at +1R; gold trails). Rule: once an H1 candle closes +T R in profit, stop -> entry
++ L R, once per trade (fxbot/strategies/proposal.py `lock_profit`, config `protect_at_r` /
+`protect_lock_r`, off by default). Live engine, broker H1, 1% risk. Total R per period:
+
+| | 2019-20 | 2021-23 | 2024-25 | 2026 |
+|---|---|---|---|---|
+| Pullback, no lock | -0.6 | +5.2 | +3.2 | +1.5 |
+| Pullback, +0.5R -> +0.1R | -0.1 | +6.0 | +1.4 | +1.5 |
+| Pullback, +1R -> +0.1R | -0.6 | +5.2 | +3.1 | +1.5 |
+| Pullback, +1R -> +0.5R | -0.6 | +5.2 | +3.5 | +1.5 |
+| IBS, no lock | +4.2 | +7.5 | +5.2 | +1.8 |
+| IBS, +0.5R -> +0.1R | +4.5 | +6.8 | +4.6 | +1.8 |
+| IBS, +1R and above (any lock) | identical to no lock | | | |
+
+No variant beats no-lock in every period. At +1R or more it changes almost nothing (Pullback
++/-0.3R in 8 years, IBS 0.0R): trades that reach +1R hit their own exit (5-day average /
+previous high) before they could come back to entry. At +0.5R it cuts 2024-25 winners.
+Kept in the code, off; +1R -> +0.1R costs ~0.1R over 8 years if wanted as insurance.

@@ -20,7 +20,7 @@ from typing import Optional
 import pandas as pd
 
 from .daily_patterns import _order
-from .proposal import TradeProposal, manages
+from .proposal import TradeProposal, lock_profit, manages
 
 NY = "America/New_York"
 
@@ -37,6 +37,9 @@ class IBSReversion:
         self.trend_n = cfg.get("trend_sma")
         self.decide_hour = int(cfg.get("decide_hour_ny", 15))      # the 15:00-16:00 NY candle
         self.score = float(cfg.get("score", 50))
+        # profit lock: at +protect_at_r R (bar close), stop -> entry + protect_lock_r R (0 = off)
+        self.protect_at = float(cfg.get("protect_at_r", 0.0))
+        self.protect_lock = float(cfg.get("protect_lock_r", 0.0))
         self.key = None                     # current NY trading day
         self.hi = self.lo = None
         self.days = deque(maxlen=max(250, int(self.trend_n or 0) + 5))   # (hi, lo, c16) per complete day
@@ -58,6 +61,10 @@ class IBSReversion:
         key = (ny + pd.Timedelta(hours=6)).normalize()
         if key != self.key:
             self.key, self.hi, self.lo = key, None, None
+        if self.protect_at > 0:
+            p0 = broker.position()
+            if p0 is not None and manages(p0, self.NAME):
+                lock_profit(p0, broker, bar.close, self.protect_at, self.protect_lock)
         if 16 <= ny.hour < 18:                       # after the cash close: no day owns these bars
             return None
         self.hi = bar.high if self.hi is None else max(self.hi, bar.high)

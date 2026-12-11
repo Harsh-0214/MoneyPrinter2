@@ -95,6 +95,23 @@ def trail_stop(position, broker, trail, start_r, dist_r):
         broker.update_stop(new_stop)
 
 
+def lock_profit(position, broker, bar_close, trigger_r, lock_r=0.0):
+    """Once a bar closes trigger_r R in profit, move the stop to entry + lock_r R (0 = breakeven),
+    so a reversal can't turn the trade into a loss. One move per trade: R is measured from the
+    ORIGINAL stop, which is the stop only while it is still on the losing side of entry; once it
+    has moved, this does nothing (so it is also safe after a bot restart). trigger_r <= 0 = off."""
+    if trigger_r <= 0:
+        return False
+    side, entry = position.side, position.entry_price
+    risk = (entry - position.stop_loss) * side
+    if risk <= 0:
+        return False
+    if (bar_close - entry) * side / risk < trigger_r:
+        return False
+    broker.update_stop(entry + side * lock_r * risk)
+    return True
+
+
 def move_stop_to_breakeven(position, broker, bar_close, trigger_r):
     """Move the stop to entry once price is trigger_r R in profit (0 = off)."""
     if trigger_r <= 0 or position.risk_per_unit <= 0:   # MT5 reports 0 once at entry

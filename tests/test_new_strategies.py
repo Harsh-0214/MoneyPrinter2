@@ -134,3 +134,20 @@ def test_compounding_drawdown_uses_peak(monkeypatch):
     mt5 = SimpleNamespace(account_info=lambda: SimpleNamespace(equity=90000.0))
     assert run_live.account_drawdown_pct(mt5, 50000) == 20.0                     # fixed $50k sizing
     assert run_live.account_drawdown_pct(mt5, 50000, compounding=True) == 10.0   # % of the peak
+
+
+def test_lock_profit_moves_the_stop_once_from_the_original_risk():
+    from types import SimpleNamespace
+    from fxbot.strategies.proposal import lock_profit
+
+    class B:
+        def __init__(self): self.moves = []
+        def update_stop(self, p): self.moves.append(p); pos.stop_loss = p
+
+    pos = SimpleNamespace(side=-1, entry_price=1.30400, stop_loss=1.31456)   # SELL, 1R = 105.6 pips
+    b = B()
+    assert not lock_profit(pos, b, 1.2990, 1.0, 0.1)              # +0.47R: not yet
+    assert lock_profit(pos, b, 1.2920, 1.0, 0.1)                  # +1.14R: lock +0.1R
+    assert abs(b.moves[0] - (1.30400 - 0.1 * 0.01056)) < 1e-9
+    assert not lock_profit(pos, b, 1.2800, 1.0, 0.1)              # already moved: never again
+    assert not lock_profit(pos, b, 1.2800, 0.0, 0.1)              # 0 = off
