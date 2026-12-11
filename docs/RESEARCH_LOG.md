@@ -1074,3 +1074,9 @@ No variant beats no-lock in every period. At +1R or more it changes almost nothi
 +/-0.3R in 8 years, IBS 0.0R): trades that reach +1R hit their own exit (5-day average /
 previous high) before they could come back to entry. At +0.5R it cuts 2024-25 winners.
 Kept in the code, off; +1R -> +0.1R costs ~0.1R over 8 years if wanted as insurance.
+
+Full grid (60 rules each: trigger +0.25..+3R, every lock below it, results/protect_stop.csv).
+Pullback, no lock +9.3R total: best +1R -> lock +0.75R = +10.2R (-0.3 / +5.2 / +3.8 / +1.5),
+better in 2 periods, worse in none (~1-2 trades of difference in 8 years); +0.5R -> +0.25R
+also +10.2R but worse in 2024-25. SPX500: every rule from +1R up is identical to no lock
+(+18.7R); nothing beats it. Still off pending the user's choice.
