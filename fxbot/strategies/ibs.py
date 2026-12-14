@@ -44,6 +44,8 @@ class IBSReversion:
         self.hi = self.lo = None
         self.days = deque(maxlen=max(250, int(self.trend_n or 0) + 5))   # (hi, lo, c16) per complete day
         self.held = 0                       # 16:00 decisions since entry
+        self.day_keys = deque(maxlen=self.days.maxlen)   # NY trading day of each entry in self.days
+        self.restart_key = None             # "count restarted" on this day (exit + new buy signal)
         self.last = None                    # latest decision, for the status line
         self.skip_note = None
 
@@ -74,18 +76,20 @@ class IBSReversion:
         c16 = bar.close
         prev_high = self.days[-1][0] if self.days else None
         self.days.append((self.hi, self.lo, c16))
+        self.day_keys.append(key)
         rng = self.hi - self.lo
         ibs = (c16 - self.lo) / rng if rng > 0 else 0.5
         pos = broker.position()
         if pos is not None:
             if not manages(pos, self.NAME):
                 return None
-            self.held += 1
+            self.held = self._days_held(pos)
             if (prev_high is not None and c16 > prev_high) or self.held >= self.max_days:
                 if ibs < self.entry_ibs:
                     # the exit and a new buy signal on the same close: selling and re-buying is
                     # holding minus a spread, so keep the trade and restart the count
                     self.held = 0
+                    self.restart_key = key
                     self.last = f"exit due, but IBS {ibs:.2f} is a new buy signal: holding, count restarted"
                     return None
                 broker.close_position("ibs_exit")
@@ -116,8 +120,23 @@ class IBSReversion:
             return None
         return TradeProposal(o, self.score, self.NAME)
 
+    def _days_held(self, pos):
+        """16:00 decisions since the trade opened, counted from the position's own entry time,
+        so a bot restart or reconnect can't reset it (Dec 14 2026: reconnects called mark_fired
+        and the 5-day exit kept restarting). Falls back to counting if there is no entry time."""
+        et = getattr(pos, "entry_time", None)
+        if et is None:
+            return self.held + 1
+        t = pd.Timestamp(et)
+        t = (t.tz_localize("UTC") if t.tzinfo is None else t).tz_convert(NY)
+        start = (t + pd.Timedelta(hours=6)).normalize()
+        if self.restart_key is not None and self.restart_key > start:
+            start = self.restart_key
+        return sum(1 for k in self.day_keys if k > start)
+
     def mark_fired(self):
         self.held = 0
+        self.restart_key = None
 
     def describe(self, local_min=None):
         status = "IBS: " + (self.last or "waiting for the 16:00 New York close")

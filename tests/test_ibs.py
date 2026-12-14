@@ -142,3 +142,18 @@ def test_restart_with_an_open_trade_and_no_history_does_not_crash():
     b.pos = SimpleNamespace(tag="ibs_long", entry_price=100)
     assert _feed(s, _day("2024-01-02", 101.0, 99.0, 100.6), b) == []
     assert s.last.startswith("holding (1 of 5 days)") and not b.closed
+
+
+def test_days_held_counts_from_entry_and_survives_reconnects():
+    """Dec 14 2026: every reconnect called mark_fired() and reset the 5-day exit to day 1."""
+    from types import SimpleNamespace
+    import pandas as pd
+    from fxbot.strategies.ibs import IBSReversion
+    s = IBSReversion({"max_days": 5}, 0.1)
+    pos = SimpleNamespace(entry_time=pd.Timestamp("2026-12-07 21:00:03", tz="UTC"))   # Mon 16:00 NY
+    for d in ("2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14"):
+        s.day_keys.append(pd.Timestamp(d, tz="America/New_York"))
+        s.mark_fired()                                  # a reconnect between closes
+    assert s._days_held(pos) == 5                       # Dec 8, 9, 10, 11, 14 -> exit due
+    s.restart_key = pd.Timestamp("2026-12-11", tz="America/New_York")
+    assert s._days_held(pos) == 1                       # count restarted on Dec 11
