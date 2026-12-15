@@ -24,6 +24,21 @@ PIP = 0.0001  # EUR/USD
 
 
 
+MANUAL_FILE = "data/state/manual_tickets.json"
+
+
+def manual_tickets(path=None):
+    """Tickets the user manages by hand: the bots ignore them completely (no stop moves, no exits,
+    no catch-up close). A JSON list of ticket numbers; missing/unreadable file = none.
+    Dec 14 2026: the user took over SPX500 ticket 14657974."""
+    import json
+    try:
+        with open(path or MANUAL_FILE) as f:
+            return {int(t) for t in json.load(f)}
+    except Exception:
+        return set()
+
+
 def _units(x):
     """Lots x contract size -> units: whole for FX / gold (13000.000000002 -> 13000), fractional for
     0.1 lots of a $1-a-point index (2.9 stays 2.9)."""
@@ -349,7 +364,9 @@ class MT5Broker(Broker):
 
     def _my_positions(self):
         """This bot's open positions on this symbol, oldest first."""
-        ps = [p for p in (mt5.positions_get(symbol=self._symbol) or []) if p.magic == self._magic]
+        hands_off = manual_tickets()
+        ps = [p for p in (mt5.positions_get(symbol=self._symbol) or [])
+              if p.magic == self._magic and p.ticket not in hands_off]
         return sorted(ps, key=lambda p: p.time_msc)
 
     def _my_ticket(self):

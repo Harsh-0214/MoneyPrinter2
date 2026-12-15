@@ -197,3 +197,21 @@ def test_missing_tick_does_not_crash():
     mt5_mock.positions_get.return_value = []
     assert broker.submit(Order(side=1, units=10000, stop_loss=1.0980)) is False
     mt5_mock.order_send.assert_not_called()
+
+
+def test_hands_off_tickets_are_invisible_to_the_bot(tmp_path, monkeypatch):
+    """Dec 14 2026: the user manages SPX500 ticket 14657974 by hand; the bot must ignore it."""
+    import json
+    from types import SimpleNamespace
+    import fxbot.brokers.mt5_broker as mb
+    f = tmp_path / "manual.json"
+    f.write_text(json.dumps([111]))
+    monkeypatch.setattr(mb, "MANUAL_FILE", str(f))
+    broker = make_broker()
+    mine = SimpleNamespace(ticket=222, magic=12345, time_msc=2)
+    manual = SimpleNamespace(ticket=111, magic=12345, time_msc=1)
+    other = SimpleNamespace(ticket=333, magic=999, time_msc=0)
+    mt5_mock.positions_get.return_value = [manual, mine, other]
+    assert [p.ticket for p in broker._my_positions()] == [222]
+    f.write_text("not json")                                  # unreadable -> nothing is hands-off
+    assert [p.ticket for p in broker._my_positions()] == [111, 222]
