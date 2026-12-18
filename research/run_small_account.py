@@ -39,8 +39,12 @@ def daily_closes():
     return out
 
 
-def replay_lots(trades, risk_pct, live, max_lev, weights, start_eq, price):
-    """run_portfolio.replay plus rounding to minimum sizes."""
+def replay_lots(trades, risk_pct, live, max_lev, weights, start_eq, price, stress_floor=None, out=None):
+    """run_portfolio.replay plus rounding to minimum sizes.
+    stress_floor (e.g. 1.2 = 120%): before an entry, if every open trade AND this one hit their
+    stops, equity / margin used must stay >= the floor; the trade is shrunk to fit or skipped
+    (live: live.margin_stress_floor_pct, MarginGuard). out (dict) receives min_ml (lowest
+    all-stops margin level at any entry, %) and n_below_100."""
     brake = sorted(live.get("risk_brake") or [], key=lambda x: x[0])
     stop_dd = float(live.get("max_drawdown_pct") or 1e9)
     cap = float(live.get("max_open_risk_pct") or 1e9)
@@ -82,6 +86,16 @@ def replay_lots(trades, risk_pct, live, max_lev, weights, start_eq, price):
         if lev * mrate[i] > room:
             rp *= room / (lev * mrate[i])
             lev = room / mrate[i]
+        if stress_floor:
+            open_r = sum(v[0] for v in open_.values())
+            M = sum(v[1] for v in open_.values())
+            new_r, new_m = rp / 100 * bal, lev * mrate[i] * bal
+            k = (bal - open_r - stress_floor * M) / (new_r + stress_floor * new_m)
+            if k <= 0:
+                continue
+            if k < 1:
+                rp *= k
+                lev *= k
         # minimum size: units of the instrument this trade would be, rounded down
         units = lev * bal / (1.0 if inverse[i] else px[i])
         lots = np.floor(units / step[i] + 1e-9) * step[i]
@@ -93,6 +107,11 @@ def replay_lots(trades, risk_pct, live, max_lev, weights, start_eq, price):
             rp *= lots / units
             lev *= lots / units
         open_[i] = (rp / 100 * bal, lev * mrate[i] * bal)
+        if out is not None:
+            M = sum(v[1] for v in open_.values())
+            ml = (bal - sum(v[0] for v in open_.values())) / M * 100 if M else float("inf")
+            out["min_ml"] = min(out.get("min_ml", float("inf")), ml)
+            out["n_below_100"] = out.get("n_below_100", 0) + (ml < 100)
     eq = pd.Series(eqs, index=pd.to_datetime(times, utc=True))
     return eq, skipped, shrunk
 

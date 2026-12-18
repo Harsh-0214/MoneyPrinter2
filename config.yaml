@@ -489,7 +489,13 @@ live:
   max_margin_used_pct: 85.0  # shrink/skip entries so all open trades use <= 85% of equity as margin.
                              #   Was 70 until Dec 4 2026. RISK: checked at entry only; if every open trade
                              #   hit its stop together the margin level could fall to ~88%, below the
-                             #   broker's 100% stop-out (at 70% it was ~126%)
+                             #   broker's 100% stop-out (at 70% it was ~126%) -> fixed by the floor below.
+  margin_stress_floor_pct: 105.0  # Dec 18 2026: before each entry, assume EVERY open trade and this
+                             #   one hit their stops; equity / margin must stay >= 105% (FOREX.com:
+                             #   margin call 120%, stop-out 100%), else the trade is shrunk or skipped.
+                             #   research/run_small_account.py, full 2021-26, aggressive_max: off 8.72%/mo
+                             #   ($500) / 9.08% ($50k) with 2 / 6 entries below 100%; 105%: 8.71 / 8.82,
+                             #   none below 105%. 110%+ costs ~0.4%/mo. Remove the line to turn it off.
                              #   (FOREX.com stops out at 100% margin level, margin call at 120%)
   max_spread_mult: 2.5       # skip a new entry if the live spread > 2.5x the pair's normal spread_pips
                              #   (EURUSD 3.5 pips, GBPUSD 5.0, gold $2.00)

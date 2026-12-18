@@ -172,9 +172,43 @@ class MarginGuard:
     skipped if it would be under min_fraction of its intended size.
     """
 
-    def __init__(self, broker, mt5, symbol, max_used_frac, who, min_fraction=0.25):
+    def __init__(self, broker, mt5, symbol, max_used_frac, who, min_fraction=0.25, stress_floor=None):
         self._b, self._mt5, self._symbol = broker, mt5, symbol
         self._max, self.who, self._min_f = max_used_frac, who, min_fraction
+        # Dec 18 2026 (live.margin_stress_floor_pct): even if EVERY open trade and this one hit
+        # their stops, equity / margin must stay >= this (1.05 = 105%; the broker stops out at
+        # 100%). Without it aggressive_max dipped below 100% at 6 entries in 2021-26.
+        self._stress = stress_floor
+
+    def _equity_if_all_stops(self, acct):
+        """Account equity if every open position (any bot or manual) were closed at its stop now.
+        Positions without a stop can't be bounded and are left at their current P/L."""
+        mt5 = self._mt5
+        eq = acct.equity
+        for p in mt5.positions_get() or []:
+            if not p.sl:
+                continue
+            at_sl = mt5.order_calc_profit(p.type, p.symbol, p.volume, p.price_open, p.sl)
+            if at_sl is not None:
+                eq += at_sl - p.profit
+        return eq
+
+    def _stress_fraction(self, acct, order, need):
+        """Largest fraction of this order that keeps the all-stops margin level >= the floor."""
+        mt5 = self._mt5
+        info, tick = mt5.symbol_info(self._symbol), mt5.symbol_info_tick(self._symbol)
+        if not self._stress or info is None or tick is None or not order.stop_loss:
+            return 1.0
+        lots = order.units / (info.trade_contract_size or 100000)
+        price = tick.ask if order.side == 1 else tick.bid
+        typ = mt5.ORDER_TYPE_BUY if order.side == 1 else mt5.ORDER_TYPE_SELL
+        loss = mt5.order_calc_profit(typ, self._symbol, lots, price, order.stop_loss)
+        if loss is None:
+            return 1.0
+        new_loss = abs(min(loss, 0.0))
+        eq_stops = self._equity_if_all_stops(acct)
+        k = (eq_stops - self._stress * acct.margin) / (new_loss + self._stress * need)
+        return max(0.0, min(1.0, k))
 
     def _needed(self, units, side):
         mt5 = self._mt5
@@ -192,19 +226,22 @@ class MarginGuard:
         if acct is None or not need or need <= 0:
             return self._b.submit(order)              # can't check: let the broker decide
         room = self._max * acct.equity - acct.margin
-        if need <= room:
+        f_cap = 1.0 if need <= room else max(room, 0.0) / need
+        f_stress = self._stress_fraction(acct, order, need)
+        f = min(f_cap, f_stress)
+        if f >= 1.0:
             return self._b.submit(order)
-        f = max(room, 0.0) / need
+        why = (f"margin use under the {self._max * 100:.0f}% cap" if f_cap <= f_stress else
+               f"the margin level above {self._stress * 100:.0f}% even if every open stop is hit")
         if f < self._min_f:
-            log.warning("[%s] MARGIN: trade needs %.0f, only %.0f free under the %.0f%% cap - skipped",
-                        self.who, need, max(room, 0.0), self._max * 100)
+            log.warning("[%s] MARGIN: trade skipped to keep %s (fits %.0f%% of its size)",
+                        self.who, why, f * 100)
             from fxbot import narrate
-            narrate.say("%s skipped a trade: not enough margin left (other trades are open).", self.who)
+            narrate.say("%s skipped a trade: not enough margin room (to keep %s).", self.who, why)
             return False
         old = order.units
         order.units = int(order.units * f) if isinstance(order.units, int) else round(int(order.units * f * 10) / 10, 6)
-        log.warning("[%s] MARGIN: trade shrunk %s -> %s units to keep margin use under %.0f%%",
-                    self.who, old, order.units, self._max * 100)
+        log.warning("[%s] MARGIN: trade shrunk %s -> %s units to keep %s", self.who, old, order.units, why)
         return self._b.submit(order)
 
     def equity(self): return self._b.equity()
@@ -653,7 +690,9 @@ class StrategyRunner:
                                                 float(max_open) / 100 * base, risk_money)
         max_margin = cfg["live"].get("max_margin_used_pct")
         if max_margin:
-            broker = MarginGuard(broker, mt5, self.symbol, float(max_margin) / 100, self.label)
+            floor = cfg["live"].get("margin_stress_floor_pct")
+            broker = MarginGuard(broker, mt5, self.symbol, float(max_margin) / 100, self.label,
+                                 stress_floor=float(floor) / 100 if floor else None)
         max_dd = cfg["live"].get("max_drawdown_pct")
         if max_dd:
             broker = DrawdownBreaker(broker, mt5, base, float(max_dd), self.label, compounding=not cap)

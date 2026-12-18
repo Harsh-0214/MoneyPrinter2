@@ -238,3 +238,32 @@ def test_replay_hides_the_trade_before_it_opened_and_catches_a_missed_exit():
     rep.close_position("pullback_exit")
     rep.close_position("time_exit")
     assert rep.missed_exit == (rep.now, "pullback_exit")   # the first one counts
+
+
+def test_margin_guard_stress_floor_keeps_all_stops_margin_level():
+    """Dec 18 2026: with every open stop hit, equity / margin must stay >= the floor (105%)."""
+    from fxbot.brokers.base import Order
+
+    class M:
+        ORDER_TYPE_BUY, ORDER_TYPE_SELL = 0, 1
+        def account_info(self): return SimpleNamespace(equity=10000.0, margin=6000.0)
+        def symbol_info(self, s): return SimpleNamespace(trade_contract_size=100000)
+        def symbol_info_tick(self, s): return SimpleNamespace(ask=1.1, bid=1.1)
+        def order_calc_margin(self, t, s, lots, px): return lots * 2000.0          # 1 lot needs 2000
+        def positions_get(self):                                                    # open: -2000 at its stop
+            return [SimpleNamespace(type=0, symbol="GBPUSD.", volume=1.0, price_open=1.3, sl=1.28, profit=0.0)]
+        def order_calc_profit(self, t, s, lots, open_px, close_px):
+            return -2000.0 if s == "GBPUSD." else -1000.0 * lots                   # new 1 lot: -1000 at stop
+
+    class B:
+        sent = []
+        def submit(self, o): B.sent.append(o.units); return True
+
+    full = run_live.MarginGuard(B(), M(), "EURUSD.", 0.85, "London")
+    assert full.submit(Order(1, 100000, 1.09)) is True and B.sent[-1] == 100000   # cap alone: fits
+    g = run_live.MarginGuard(B(), M(), "EURUSD.", 0.85, "London", stress_floor=1.05)
+    assert g.submit(Order(1, 100000, 1.09)) is True
+    # all stops hit: equity 8000 - k*1000, margin 6000 + k*2000 >= 105% -> k = 1700/3100 = 0.548
+    assert 54000 <= B.sent[-1] <= 55000
+    eq, mg = 8000 - B.sent[-1] / 1e5 * 1000, 6000 + B.sent[-1] / 1e5 * 2000
+    assert eq / mg >= 1.05 - 1e-9

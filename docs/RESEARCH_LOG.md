@@ -1080,3 +1080,21 @@ Pullback, no lock +9.3R total: best +1R -> lock +0.75R = +10.2R (-0.3 / +5.2 / +
 better in 2 periods, worse in none (~1-2 trades of difference in 8 years); +0.5R -> +0.25R
 also +10.2R but worse in 2024-25. SPX500: every rule from +1R up is identical to no lock
 (+18.7R); nothing beats it. Still off pending the user's choice.
+
+## Dec 18 2026 - All-stops margin floor (`live.margin_stress_floor_pct`, research/run_small_account.py)
+
+Before each entry: if every open trade and the new one hit their stops, equity / margin must stay
+>= the floor, else the new trade is shrunk or skipped (MarginGuard). FOREX.com demo: margin call
+120%, stop-out 100%. Full 2021-2026 continuous, minimum lot sizes, aggressive_max:
+
+| floor | $500 end | avg month | $50k avg month | entries < 100% all-stops |
+|---|---|---|---|---|
+| off | $189,772 | +8.72% | +9.08% | 2 ($500) / 6 ($50k) |
+| 100% | $189,691 | +8.72% | +9.08% | 0 |
+| 105% | $188,580 | +8.71% | +8.82% | 0 |
+| 110% | $146,694 | +8.33% | +8.65% | 0 |
+| 120% | $121,153 | +8.04% | +8.40% | 0 |
+| aggressive (no floor) | $161,959 | +8.48% | +8.66% | 0 (lowest 107%) |
+
+Adopted 105% (small cushion over the 100% stop-out for slippage / spreads): almost no cost; the
+end balances are path-dependent (one shrunk or skipped trade changes the compounding after it).
