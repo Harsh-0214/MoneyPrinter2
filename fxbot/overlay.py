@@ -24,11 +24,14 @@ COLORS = {
 }
 
 
-def file_symbol(symbol):
+def file_symbol(symbol, login=None):
     """Symbol as used in the overlay file names. MT5 refuses file names containing '..', so the
     broker's trailing dot ('GBPUSD.') would make 'fxbot_GBPUSD..txt' unreadable: dots become '_'
-    and trailing ones are dropped ('GBPUSD.' -> 'GBPUSD'). FxbotOverlay.mq5 FileSym() matches."""
-    return symbol.replace(".", "_").rstrip("_")
+    and trailing ones are dropped ('GBPUSD.' -> 'GBPUSD'). FxbotOverlay.mq5 FileSym() matches.
+    With the account number in front ('22122201_GBPUSD'): every MT5 install on the PC shares the
+    Common folder, so demo and live charts would otherwise draw each other's files (Dec 2026)."""
+    s = symbol.replace(".", "_").rstrip("_")
+    return f"{int(login)}_{s}" if login else s
 
 
 def _rgb(name):

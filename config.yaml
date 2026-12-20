@@ -527,3 +527,23 @@ live:
     enabled: true            #   TELEGRAM_CHAT_ID in .env (python setup_telegram.py); without them: off
     skips: true              # also send the "did not trade" lines (about 1-3 a day per market)
     daily_summary: true      # the start-of-day summary per market
+
+# ---------------------------------------------------------------
+#  Accounts traded side by side (fxbot/account.py). Each gets its own MetaTrader installation
+#  (one terminal = one login), its own full set of market bots, and its own folders
+#  data/state/<dir> and logs/<dir> ("" = the original ones). start_bots.bat / Telegram /startbots
+#  start every account with enabled: true.
+#  login: the bots refuse to trade if their terminal is logged into any other account.
+#  real_money: true lets that account's bots trade a real account (also needs live.allow_live).
+# ---------------------------------------------------------------
+accounts:
+  demo:
+    terminal: 'C:\Program Files\MetaTrader 5\terminal64.exe'
+    login: 22122201
+    dir: ""
+  live:
+    terminal: 'C:\Program Files\MetaTrader 5 Live\terminal64.exe'   # second MT5 install (Dec 2026)
+    login: null                # fill in the live account number once FOREX.com approves it
+    dir: live
+    real_money: true
+    enabled: false             # true once the live terminal is installed, logged in and checked

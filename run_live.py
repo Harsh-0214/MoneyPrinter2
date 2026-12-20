@@ -25,8 +25,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from fxbot import account as fxaccount   # demo + live side by side: folders, terminal, login
+
 LONDON = zoneinfo.ZoneInfo("Europe/London")
-SHADOW_FILE = "data/state/shadow_rule_h.csv"   # watch-only rule verdicts (see _collect_shadow)
+SHADOW_FILE = str(fxaccount.state_dir() / "shadow_rule_h.csv")   # watch-only rule verdicts (see _collect_shadow)
 
 
 def _setup_logging(tag, verbose=False):
@@ -34,9 +36,10 @@ def _setup_logging(tag, verbose=False):
     Log file logs/live_<tag>_<date>.log: everything, technical detail included.
     --verbose also prints the technical lines in the terminal."""
     from fxbot import narrate
-    Path("logs").mkdir(exist_ok=True)
+    logs = fxaccount.log_dir()
+    logs.mkdir(parents=True, exist_ok=True)
     today = datetime.now().strftime("%Y%m%d")
-    fh = logging.FileHandler(f"logs/live_{tag}_{today}.log", encoding="utf-8")
+    fh = logging.FileHandler(logs / f"live_{tag}_{today}.log", encoding="utf-8")
     fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     console = logging.StreamHandler()
     console.setLevel(logging.INFO if verbose else logging.WARNING)
@@ -292,7 +295,7 @@ class DrawdownBreaker:
     (shared by all bots, survives restarts). To resume after it trips: look into
     why, then delete that file (or raise the limit) and restart the bots."""
 
-    STATE = Path("data/state/peak_equity.json")
+    STATE = fxaccount.state_dir() / "peak_equity.json"
 
     def __init__(self, broker, mt5, base, max_dd_pct, who, compounding=False):
         self._b, self.mt5, self.base, self.max_dd, self.who = broker, mt5, base, max_dd_pct, who
@@ -678,7 +681,12 @@ def _overlay_path(mt5, symbol):
     d = Path(info.commondata_path) / "Files"
     d.mkdir(parents=True, exist_ok=True)
     from fxbot.overlay import file_symbol
-    return str(d / f"fxbot_{file_symbol(symbol)}.txt")
+    return str(d / f"fxbot_{file_symbol(symbol, _login(mt5))}.txt")
+
+
+def _login(mt5):
+    a = mt5.account_info()
+    return getattr(a, "login", None) if a is not None else None
 
 
 def _build_morning(cfg):
@@ -1130,8 +1138,14 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
     in_outage = False
     while True:
         try:
-            ti = mt5.terminal_info() if mt5.initialize() else None
-            journal.attach(log, pair, str(Path(ti.commondata_path) / "Files") if ti else None, symbol)
+            ti = mt5.terminal_info() if fxaccount.initialize(mt5) else None
+            wrong = fxaccount.check_login(mt5.account_info()) if ti else None
+            if wrong:                               # never trade an account meant for the other bot set
+                log.error("WRONG ACCOUNT: %s", wrong)
+                narrate.say("NOT TRADING: %s", wrong)
+                raise SystemExit(3)
+            journal.attach(log, pair, str(Path(ti.commondata_path) / "Files") if ti else None, symbol,
+                           log_dir=str(fxaccount.log_dir()), login=_login(mt5) if ti else None)
             for r in runners:
                 r.connect(mt5)
             acct = mt5.account_info()
@@ -1221,7 +1235,7 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
                     si_ = mt5.symbol_info(symbol)
                     rows = hist["rows"] + oh.trade_rows(trades, mt5_labels, getattr(tick, "time", None),
                                                         getattr(si_, "digits", 5))
-                    write_overlay(str(Path(overlay_path).with_name(f"fxbot_hist_{oh.file_symbol(symbol)}.txt")), rows)
+                    write_overlay(str(Path(overlay_path).with_name(f"fxbot_hist_{oh.file_symbol(symbol, _login(mt5))}.txt")), rows)
                 except Exception as e:          # drawing must never stop trading
                     log.warning("overlay history failed: %s", e)
 
@@ -1371,8 +1385,9 @@ def _remove_stale_overlays(path):
 def _single_instance_lock(pair):
     """Exclusive lock file per pair; returns the open handle, or None if taken.
     The OS releases it automatically when the process exits (even on a crash)."""
-    Path("logs").mkdir(exist_ok=True)
-    f = open(f"logs/.run_live_{pair}.lock", "a+")
+    logs = fxaccount.log_dir()
+    logs.mkdir(parents=True, exist_ok=True)
+    f = open(logs / f".run_live_{pair}.lock", "a+")
     try:
         if os.name == "nt":
             import msvcrt
@@ -1413,11 +1428,17 @@ def main():
     if cfg.get("risk_profile"):
         log.info("Risk profile %s", _describe_profile(cfg))
     from fxbot import notify
-    if notify.attach(args.pair, cfg.get("live")):
+    if notify.attach(args.pair, cfg.get("live"), account=fxaccount.label()):
         log.info("Telegram notifications on")
     if args.allow_live and not cfg["live"].get("allow_live", False):
         raise SystemExit("--allow-live also requires live.allow_live: true in config.yaml")
-    run(cfg, pair=args.pair, dry_run=args.dry_run, allow_live=args.allow_live, sleeve=args.sleeve)
+    if fxaccount.current():
+        if fxaccount.terminal():                    # MT5Broker and every reconnect use this terminal
+            os.environ["MT5_TERMINAL_PATH"] = fxaccount.terminal()
+        log.info("Account %s: terminal %s, folders %s / %s", fxaccount.label(), fxaccount.terminal(),
+                 fxaccount.state_dir(), fxaccount.log_dir())
+    allow_live = args.allow_live or fxaccount.may_trade_real_money(cfg)
+    run(cfg, pair=args.pair, dry_run=args.dry_run, allow_live=allow_live, sleeve=args.sleeve)
 
 
 if __name__ == "__main__":

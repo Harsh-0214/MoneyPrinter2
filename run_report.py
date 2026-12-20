@@ -97,8 +97,10 @@ def live_trades(mt5, cfg, since):
     return pd.DataFrame(rows).sort_values("entry_time") if rows else pd.DataFrame()
 
 
-def shadow_report(closed, path="data/state/shadow_rule_h.csv"):
+def shadow_report(closed, path=None):
     """Watch-only rule H on the USDJPY breakout: what its SKIP / TAKE calls would have done."""
+    from fxbot import account
+    path = path or str(account.state_dir() / "shadow_rule_h.csv")
     if not os.path.exists(path):
         return
     sh = pd.read_csv(path)
@@ -134,7 +136,8 @@ def main():
     from fxbot.profiles import load_config
     cfg = load_config(args.config)
     import MetaTrader5 as mt5
-    if not mt5.initialize():
+    from fxbot import account
+    if not account.initialize(mt5):                     # FXBOT_ACCOUNT picks the terminal
         raise SystemExit(f"MT5 initialize failed: {mt5.last_error()} (is MetaTrader 5 open?)")
     since = datetime.fromisoformat(args.since).replace(tzinfo=timezone.utc)
     acct = mt5.account_info()

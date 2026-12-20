@@ -4,6 +4,7 @@
 
 Commands (only your own chat, TELEGRAM_CHAT_ID in .env, is answered; everyone else is ignored):
     /status       which market bots are running, when each last did something, open trades, equity
+                  (per account when demo and live run side by side: config.yaml accounts)
     /startbots    start MetaTrader (if needed) and every market bot that isn't running
     /stopbots     stop all market bots (asks you to confirm with /stopbots yes); open trades keep
                   their stop losses at the broker
@@ -29,42 +30,21 @@ import requests
 import yaml
 from dotenv import load_dotenv
 
+from fxbot import account
+
 ROOT = Path(__file__).resolve().parent
-MARKETS = ["EURUSD", "GBPUSD", "XAUUSD", "USDJPY", "SPX500"]   # SPX500 back Dec 4 2026
-MT5_EXE = r"C:\Program Files\MetaTrader 5\terminal64.exe"
+MARKETS = account.MARKETS
 log = logging.getLogger("telegram_control")
 
 
 # ---------------------------------------------------------------- bot state
-def bot_running(pair):
-    """A running bot holds an exclusive lock on logs/.run_live_<PAIR>.lock."""
-    path = ROOT / "logs" / f".run_live_{pair}.lock"
-    if not path.exists():
-        return False
-    try:
-        f = open(path, "a+")
-    except OSError:
-        return True
-    try:
-        if os.name == "nt":
-            import msvcrt
-            f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(f, fcntl.LOCK_UN)
-        return False
-    except OSError:
-        return True
-    finally:
-        f.close()
+def bot_running(pair, name=None):
+    return account.bot_running(pair, name, ROOT)
 
 
-def last_activity(pair):
+def last_activity(pair, name=None):
     """Time and text of the bot's last log line today, or None."""
-    p = ROOT / "logs" / f"live_{pair}_{datetime.now():%Y%m%d}.log"
+    p = ROOT / account.log_dir(name) / f"live_{pair}_{datetime.now():%Y%m%d}.log"
     if not p.exists():
         return None
     try:
@@ -82,12 +62,12 @@ def mt5_running():
     return "terminal64.exe" in out.stdout.lower()
 
 
-def account_and_positions():
-    """(equity line, [open bot trades]) read from MT5, or (message, [])."""
+def account_and_positions(name=None):
+    """(equity line, [open bot trades]) read from this account's MT5, or (message, [])."""
     try:
         import MetaTrader5 as mt5
         from fxbot.backtest import expand_units
-        if not mt5.initialize():
+        if not account.initialize(mt5, name):
             return "MT5: could not connect", []
         from fxbot.profiles import load_config
         cfg = load_config(ROOT / "config.yaml")
@@ -114,14 +94,17 @@ def status_text():
         lines.append(f"Risk profile: {load_config(ROOT / 'config.yaml').get('risk_profile')}")
     except Exception:
         pass
-    for m in MARKETS:
-        on = bot_running(m)
-        la = last_activity(m)
-        lines.append(f"{'ON ' if on else 'OFF'} {m}" + (f" - last activity {la[11:16]}" if on and la else ""))
-    eq, pos = account_and_positions()
-    lines.append(eq)
-    lines.append("Open trades: " + ("none" if not pos else ""))
-    lines += [f"  {p}" for p in pos]
+    for name in account.accounts_to_run():
+        if name:
+            lines += ["", f"== {account.label(name)} =="]
+        for m in MARKETS:
+            on = bot_running(m, name)
+            la = last_activity(m, name)
+            lines.append(f"{'ON ' if on else 'OFF'} {m}" + (f" - last activity {la[11:16]}" if on and la else ""))
+        eq, pos = account_and_positions(name)
+        lines.append(eq)
+        lines.append("Open trades: " + ("none" if not pos else ""))
+        lines += [f"  {p}" for p in pos]
     return "\n".join(lines)
 
 
@@ -148,25 +131,15 @@ def profile_command(args):
 
 # ---------------------------------------------------------------- actions
 def start_missing():
-    started = []
-    if not mt5_running():
-        exe = os.getenv("MT5_TERMINAL_PATH") or MT5_EXE
-        subprocess.Popen([exe], cwd=str(ROOT))
-        time.sleep(45)                                        # let MT5 log in, as start_bots.bat does
-    for m in MARKETS:
-        if not bot_running(m):
-            subprocess.Popen(f'start "fxbot {m}" cmd /k ""{ROOT / "run_forever.bat"}" {m}"',
-                             shell=True, cwd=str(ROOT))
-            started.append(m)
-            time.sleep(3)
-    return started
+    """Every account's MetaTrader and bots (fxbot/account.py, same as start_bots.bat)."""
+    return account.start_bots()
 
 
-def mt5_logged_in():
+def mt5_logged_in(name=None):
     """(True, account line) if a fresh connection to the terminal gets an authorized account."""
     try:
         import MetaTrader5 as mt5
-        if not mt5.initialize():
+        if not account.initialize(mt5, name):
             return False, str(mt5.last_error())
         a = mt5.account_info()
         mt5.shutdown()
@@ -185,20 +158,24 @@ def restart_mt5(wait_s=120):
     else:
         subprocess.run(["taskkill", "/f", "/im", "terminal64.exe"], capture_output=True)
         time.sleep(3)
-    subprocess.Popen([os.getenv("MT5_TERMINAL_PATH") or MT5_EXE], cwd=str(ROOT))
-    why = "did not start"
+    account.launch_terminals()                              # every account's MetaTrader
+    names = account.accounts_to_run()
+    why = {n: "did not start" for n in names}
     for _ in range(wait_s // 10):
         time.sleep(10)
-        ok, why = mt5_logged_in()
-        if ok:
-            return True, why
-    return False, why
+        for n in names:
+            ok, w = mt5_logged_in(n)
+            why[n] = None if ok else w
+        if all(v is None for v in why.values()):
+            return True, "all logged in"
+    return False, "; ".join(f"{account.label(n) or 'MT5'}: {w}" for n, w in why.items() if w)
 
 
 def stop_all():
     subprocess.run(["cmd", "/c", str(ROOT / "stop_bots.bat")], cwd=str(ROOT), capture_output=True)
     time.sleep(3)
-    return [m for m in MARKETS if bot_running(m)]
+    return [f"{account.label(n)} {m}".strip() for n in account.accounts_to_run() for m in MARKETS
+            if bot_running(m, n)]
 
 
 # ---------------------------------------------------------------- telegram

@@ -24,7 +24,9 @@ PIP = 0.0001  # EUR/USD
 
 
 
-MANUAL_FILE = "data/state/manual_tickets.json"
+from .. import account as _account
+
+MANUAL_FILE = str(_account.state_dir() / "manual_tickets.json")   # per account (demo / live)
 
 
 def manual_tickets(path=None):

@@ -93,14 +93,14 @@ class JournalHandler(logging.Handler):
             pass
 
 
-def attach(logger, market, mt5_common_files_dir=None, symbol=None, log_dir="logs"):
+def attach(logger, market, mt5_common_files_dir=None, symbol=None, log_dir="logs", login=None):
     """Attach (once) a JournalHandler to `logger` for this market bot."""
     for h in logger.handlers:
         if isinstance(h, JournalHandler):
             return h
     mt5_path = None
     if mt5_common_files_dir and symbol:
-        mt5_path = str(Path(mt5_common_files_dir) / f"fxbot_events_{file_symbol(symbol)}.txt")
+        mt5_path = str(Path(mt5_common_files_dir) / f"fxbot_events_{file_symbol(symbol, login)}.txt")
     h = JournalHandler(market, mt5_path, log_dir)
     logger.addHandler(h)
     return h

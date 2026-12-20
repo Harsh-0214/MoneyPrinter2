@@ -17,7 +17,9 @@ import os
 import time
 from pathlib import Path
 
-STATE = Path("data/state/broker_outage.json")
+from . import account as _account
+
+STATE = _account.state_dir() / "broker_outage.json"   # per account (demo / live)
 NOTICE_AFTER_S = 120          # ignore blips: only tell the phone once it's been down 2 minutes
 REMIND_EVERY_S = 2 * 3600     # while it lasts, a reminder every 2 hours
 
@@ -34,7 +36,7 @@ def connected(mt5):
 def diagnose(mt5):
     """A plain reason if the broker connection is down, else None (= some other problem)."""
     try:
-        if not mt5.initialize():
+        if not _account.initialize(mt5):
             err = mt5.last_error()
             msg = err[1] if isinstance(err, tuple) and len(err) > 1 else str(err)
             return f"MetaTrader can't log in to the broker ({msg})"

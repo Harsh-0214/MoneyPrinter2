@@ -48,10 +48,11 @@ def wanted(text, skips=True, daily_summary=True):
 
 class TelegramHandler(logging.Handler):
     def __init__(self, token, chat_id, market, skips=True, daily_summary=True, batch_seconds=3.0,
-                 post=None):
+                 post=None, account=""):
         super().__init__(level=logging.INFO)
         self.url = API.format(token=token)
-        self.chat_id, self.market = str(chat_id), market
+        self.account = account                  # 'LIVE' / 'DEMO' with several accounts, else ''
+        self.chat_id, self.market = str(chat_id), f"{account} {market}".strip()
         self.skips, self.daily_summary = skips, daily_summary
         self.batch = batch_seconds
         self._post = post or self._requests_post
@@ -109,7 +110,7 @@ class TelegramHandler(logging.Handler):
                 except queue.Empty:
                     break
             for item in [x for x in lines if isinstance(x, tuple)]:
-                self._send([item[1]], header="All markets")
+                self._send([item[1]], header=f"{self.account} all markets" if self.account else "All markets")
             lines = [x for x in lines if not isinstance(x, tuple)]
             if lines:
                 self._send(lines)
@@ -131,14 +132,15 @@ def alert(text):
         _handler.alert(text)
 
 
-def attach(market, cfg_live):
+def attach(market, cfg_live, account=""):
     """Attach to the narration and error logs if Telegram is configured. Returns the handler or None."""
     tg = (cfg_live or {}).get("telegram") or {}
     token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
     if not tg.get("enabled", True) or not token or not chat:
         return None
     global _handler
-    h = TelegramHandler(token, chat, market, bool(tg.get("skips", True)), bool(tg.get("daily_summary", True)))
+    h = TelegramHandler(token, chat, market, bool(tg.get("skips", True)), bool(tg.get("daily_summary", True)),
+                        account=account)
     _handler = h
     logging.getLogger("fxbot.narrate").addHandler(h)
     logging.getLogger("fxbot").addHandler(_ErrorsOnly(h))   # errors from the technical log too

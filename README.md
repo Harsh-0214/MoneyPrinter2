@@ -272,6 +272,24 @@ python run_live.py --pair GBPUSD --sleeve pullback   # one strategy only (testin
 - Stall watchdog: no new candles for 20 min while the market is open (3 h for hourly) → reconnect.
 - Closes positions by ticket (required on a hedging account).
 
+### Demo and live side by side
+`config.yaml` → `accounts` lists each account (`fxbot/account.py`). `start_bots.bat` and Telegram
+`/startbots` start a full set of market bots for every account with `enabled: true`. Each set:
+- uses **its own MetaTrader installation** (`terminal`), because one MT5 holds one login;
+- trades only the account number in `login`. If its terminal shows another account, it logs
+  `WRONG ACCOUNT` and stops (exit 3, no restart), so one account is never traded by two sets;
+- keeps its own folders: `data/state/<dir>` and `logs/<dir>` (demo: `""`, the original ones);
+- labels Telegram messages and windows `DEMO` / `LIVE`; `/status` shows each account separately.
+- Real money needs `real_money: true` on that account **and** `live.allow_live: true`.
+- Chart overlay files carry the account number (`fxbot_<LOGIN>_<SYMBOL>.txt`, FxbotOverlay v1.50),
+  because every MT5 on the PC shares the Common folder.
+
+To add the live account: install MT5 a second time into `C:\Program Files\MetaTrader 5 Live`
+(installer → Settings → folder), log it into the live account with "save password", copy and
+compile `mt5/FxbotOverlay.mq5` into its `MQL5\Indicators`, then set `accounts.live.login`,
+`accounts.live.enabled: true` and `live.allow_live: true`, and run `start_bots.bat`.
+Reports for one account: `set FXBOT_ACCOUNT=live` before `run_report.py` / `run_fidelity.py`.
+
 ## Simulator assumptions (deliberately pessimistic)
 - Signals fill at the next candle's open; buys pay the ask; the spread widens to 3 pips at the NY rollover.
 - Stops fill with slippage, or at the open if price gaps through. Stop and target in the same candle: the stop counts.

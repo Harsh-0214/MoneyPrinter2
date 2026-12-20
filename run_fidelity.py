@@ -59,8 +59,10 @@ def compare(live, bt, tol_r=0.15):
     return out.sort_values("entry_time").reset_index(drop=True)
 
 
-def skip_lines(market, t, log_dir="logs", window=pd.Timedelta("45min")):
+def skip_lines(market, t, log_dir=None, window=pd.Timedelta("45min")):
     """Journal SKIP lines for this market near time t (journal times are the PC's local clock)."""
+    from fxbot import account
+    log_dir = log_dir or str(account.log_dir())          # FXBOT_ACCOUNT=live -> logs/live
     out = []
     local = t.tz_convert(datetime.now().astimezone().tzinfo).tz_localize(None)
     for f in sorted(glob.glob(os.path.join(log_dir, f"journal_{local:%Y%m%d}.log"))):
@@ -130,7 +132,8 @@ def main():
 
     import MetaTrader5 as mt5
     from run_report import live_trades
-    if not mt5.initialize():
+    from fxbot import account
+    if not account.initialize(mt5):                     # FXBOT_ACCOUNT picks the terminal
         raise SystemExit(f"MT5 initialize failed: {mt5.last_error()} (is MetaTrader 5 open?)")
     live = live_trades(mt5, cfg, since)
     mt5.shutdown()

@@ -10,10 +10,12 @@
 //| History (v1.40): <Common>\Files\fxbot_hist_<SYMBOL>.txt: past days |
 //| days (day starts, each day's levels) and past trades (entry, stop |
 //| and target boxes, result); redrawn only when the file changes.    |
+//| v1.50: <SYMBOL> in every file name is <LOGIN>_<SYMBOL>, e.g.      |
+//| fxbot_22122201_EURUSD.txt, so demo and live charts stay apart.    |
 //| Display only - it never places or changes orders.                 |
 //+------------------------------------------------------------------+
 #property copyright "MoneyPrinter2"
-#property version   "1.41"
+#property version   "1.50"
 #property indicator_chart_window
 #property indicator_plots 0
 
@@ -30,13 +32,15 @@ const string PFX  = "fxbot_";
 
 // File-name form of the chart symbol: MT5 refuses names with "..", so the broker's trailing dot
 // ("GBPUSD.") becomes nothing and inner dots become "_" (same as fxbot/overlay.py file_symbol)
+// v1.50: the account number goes in front ("22122201_GBPUSD"). Every MT5 install on the PC shares
+// the Common folder, so with demo and live side by side each chart must read its own account's files.
 string FileSym()
 {
    string s = _Symbol;
    StringReplace(s, ".", "_");
    while(StringLen(s) > 0 && StringSubstr(s, StringLen(s) - 1) == "_")
       s = StringSubstr(s, 0, StringLen(s) - 1);
-   return(s);
+   return(IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "_" + s);
 }
 const string HPFX = "fxbH_";        // history objects: kept between redraws of the live file
 datetime g_hist_mod = 0;
