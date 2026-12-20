@@ -317,12 +317,16 @@ class DrawdownBreaker:
         cls.STATE.parent.mkdir(parents=True, exist_ok=True)
         tmp = cls.STATE.with_name(f"{cls.STATE.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(st))
-        os.replace(tmp, cls.STATE)              # atomic: other bots never read half a file
+        from fxbot.news import _replace_retry   # Windows: replace fails while another bot reads it
+        _replace_retry(tmp, cls.STATE)          # atomic: other bots never read half a file
 
     @classmethod
     def _lock(cls):
         """All bots share the file: one read-modify-write at a time (lock file, 5 s wait max;
-        a lock older than 30 s is left over from a crash and is taken over)."""
+        a lock older than 30 s is left over from a crash and is taken over).
+        On Windows, creating the lock fails with PermissionError, not FileExistsError, while
+        another bot is still deleting it (Dec 20 2026: that crashed the GBPUSD bot); both
+        mean "busy, wait". The lock never raises: at worst the bot goes ahead unlocked."""
         from contextlib import contextmanager
 
         @contextmanager
@@ -333,16 +337,19 @@ class DrawdownBreaker:
             while fd is None:
                 try:
                     fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                except FileExistsError:
-                    try:
-                        if time.time() - lock.stat().st_mtime > 30:
-                            lock.unlink()
-                            continue
-                    except OSError:
+                    break
+                except OSError:                 # FileExistsError, or PermissionError on Windows
+                    pass
+                try:
+                    if time.time() - lock.stat().st_mtime > 30:
+                        lock.unlink()
                         continue
-                    if time.time() > deadline:
-                        break                   # go ahead unlocked rather than stall a bot
-                    time.sleep(0.05)
+                except OSError:
+                    pass                        # gone or being deleted: just try again
+                if time.time() > deadline:
+                    log.warning("peak_equity lock busy for 5 s: going ahead without it")
+                    break                       # go ahead unlocked rather than stall a bot
+                time.sleep(0.05)
             try:
                 yield
             finally:

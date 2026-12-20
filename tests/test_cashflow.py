@@ -148,3 +148,21 @@ def test_daily_loss_limit_ignores_withdrawals():
     m.move(5, 20000)                                    # deposit later the same day
     run_live.StrategyRunner._apply_cash(r, m)
     assert (m.eq - risk.day_start_equity) / risk.day_start_equity == pytest.approx(-0.03)
+
+
+def test_peak_lock_survives_windows_permission_error(tmp_path, monkeypatch):
+    """Dec 20 2026: on Windows, creating the lock while another bot deletes it raises
+    PermissionError; the bot crashed. Now it waits and retries like a held lock."""
+    monkeypatch.setattr(run_live.DrawdownBreaker, "STATE", tmp_path / "peak.json")
+    real_open, calls = run_live.os.open, []
+
+    def flaky_open(path, flags, *a):
+        calls.append(path)
+        if len(calls) < 3:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_open(path, flags, *a)
+
+    monkeypatch.setattr(run_live.os, "open", flaky_open)
+    assert run_live.DrawdownBreaker.update_peak(123.0) == 123.0
+    assert len(calls) == 3
+    assert not (tmp_path / "peak.json.lock").exists()
