@@ -130,7 +130,7 @@ def test_trend_add_on_waits_for_progress_and_stops_at_main_entry():
 def test_compounding_drawdown_uses_peak(monkeypatch):
     from types import SimpleNamespace
     import run_live
-    monkeypatch.setattr(run_live.DrawdownBreaker, "peak", classmethod(lambda cls: 100000.0))
+    monkeypatch.setattr(run_live.DrawdownBreaker, "refresh", classmethod(lambda cls, mt5: 100000.0))
     mt5 = SimpleNamespace(account_info=lambda: SimpleNamespace(equity=90000.0))
     assert run_live.account_drawdown_pct(mt5, 50000) == 20.0                     # fixed $50k sizing
     assert run_live.account_drawdown_pct(mt5, 50000, compounding=True) == 10.0   # % of the peak

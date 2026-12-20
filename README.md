@@ -81,6 +81,10 @@ a 1-in-100 worst drop of −31% and the deepest −32%. From $5,000 (minimum lot
   ~88%, below FOREX.com's 100% stop-out.
 - **No new trades** 30 minutes either side of big news, or when the spread is over 2.5× normal.
 - **Daily loss limit:** no new trades for the rest of the day after a 9% loss.
+- **Deposit or withdraw any time.** Trades are sized on the real equity, so they grow and shrink with
+  it. The peak and the day's start are rescaled with each deposit/withdrawal, so moving money never
+  counts as a gain or a loss for the limits above; overnight financing and dividends still do
+  (`fxbot/cashflow.py`). The peak belongs to one MT5 account: logging into another starts a new one.
 - **Real money is blocked** unless turned on twice (`--allow-live` and `live.allow_live: true`).
 
 ---

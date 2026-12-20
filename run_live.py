@@ -299,22 +299,122 @@ class DrawdownBreaker:
         self.compounding = compounding
 
     @classmethod
-    def peak(cls):
+    def _load(cls):
         try:
             import json
-            return float(json.loads(cls.STATE.read_text())["peak"])
+            st = json.loads(cls.STATE.read_text())
+            st["peak"] = float(st["peak"])
+            return st
         except Exception:
             return None
 
     @classmethod
-    def update_peak(cls, equity):
+    def _save(cls, st):
         import json
-        p = cls.peak()
-        if p is None or equity > p:
-            cls.STATE.parent.mkdir(parents=True, exist_ok=True)
-            cls.STATE.write_text(json.dumps({"peak": equity, "at": datetime.now().isoformat()}))
-            return equity
-        return p
+        cls.STATE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cls.STATE.with_name(f"{cls.STATE.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(st))
+        os.replace(tmp, cls.STATE)              # atomic: other bots never read half a file
+
+    @classmethod
+    def _lock(cls):
+        """All bots share the file: one read-modify-write at a time (lock file, 5 s wait max;
+        a lock older than 30 s is left over from a crash and is taken over)."""
+        from contextlib import contextmanager
+
+        @contextmanager
+        def held():
+            lock = cls.STATE.with_name(cls.STATE.name + ".lock")
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            fd, deadline = None, time.time() + 5
+            while fd is None:
+                try:
+                    fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                except FileExistsError:
+                    try:
+                        if time.time() - lock.stat().st_mtime > 30:
+                            lock.unlink()
+                            continue
+                    except OSError:
+                        continue
+                    if time.time() > deadline:
+                        break                   # go ahead unlocked rather than stall a bot
+                    time.sleep(0.05)
+            try:
+                yield
+            finally:
+                if fd is not None:
+                    os.close(fd)
+                    try:
+                        lock.unlink()
+                    except OSError:
+                        pass
+        return held()
+
+    @classmethod
+    def peak(cls):
+        st = cls._load()
+        return st["peak"] if st else None
+
+    @classmethod
+    def update_peak(cls, equity):
+        with cls._lock():
+            st = cls._load()
+            if st is None or equity > st["peak"]:
+                st = dict(st or {}, peak=float(equity), at=datetime.now().isoformat())
+                cls._save(st)
+            return st["peak"]
+
+    @classmethod
+    def refresh(cls, mt5):
+        """Bring the stored peak up to date and return it (None if MT5 gave no account):
+        - another account logged in (e.g. demo -> live): the peak starts again from its equity;
+        - deposits/withdrawals not applied yet: the peak is rescaled with the account
+          (fxbot/cashflow.py), so moving money never looks like a gain or a loss;
+        - a new high: the peak moves up."""
+        from fxbot import cashflow, narrate
+        acct = mt5.account_info()                       # equity first, then the deals
+        if acct is None:
+            return None
+        deals = cashflow.cash_deals(mt5)
+        login, equity = getattr(acct, "login", None), float(acct.equity)
+        fresh, old_peak = {}, None
+        with cls._lock():
+            st = cls._load()
+            if st is not None and login is not None and st.get("login") not in (None, login):
+                log.warning("Account %s is not the one the stored peak belongs to (%s): the peak "
+                            "starts again from %.2f", login, st.get("login"), equity)
+                narrate.say("Different MT5 account (%s): the best-level record starts again from today's "
+                            "equity %s.", login, f"{equity:,.2f}")
+                st = None
+            if st is None:
+                st = {"peak": equity, "at": datetime.now().isoformat()}
+                if deals is not None:
+                    st["cash_seen"] = sorted(deals)     # money already in: part of this peak
+            elif deals is not None:
+                if "cash_seen" not in st:               # file from before Dec 2026: past deposits
+                    st["cash_seen"] = sorted(deals)     #   are already in its peak
+                else:
+                    seen = set(st["cash_seen"])
+                    fresh = {t: a for t, a in deals.items() if t not in seen}
+                    if fresh:
+                        old_peak = st["peak"]
+                        st["peak"] = cashflow.rescale(old_peak, equity, sum(fresh.values()))
+                        st["cash_seen"] = sorted(seen | set(fresh))
+            if equity > st["peak"]:
+                st["peak"], st["at"] = equity, datetime.now().isoformat()
+            if login is not None:
+                st["login"] = login
+            cls._save(st)
+            peak = st["peak"]
+        if fresh:
+            flow = sum(fresh.values())
+            log.info("%s of %.2f seen (deals %s): peak %.2f -> %.2f, drawdown unchanged",
+                     "Deposit" if flow > 0 else "Withdrawal", abs(flow), sorted(fresh), old_peak, peak)
+            narrate.say("%s of %s seen. The safety limits treat it as moving money, not as a %s: "
+                        "the best-level record is now %s.", "Deposit" if flow > 0 else "Withdrawal",
+                        f"{abs(flow):,.2f}", "gain" if flow > 0 else "loss", f"{peak:,.2f}")
+        return peak
 
     def drawdown_pct(self):
         return account_drawdown_pct(self.mt5, self.base, compounding=self.compounding)
@@ -356,8 +456,10 @@ def brake_risk(base_risk_pct, drawdown_pct, tiers):
 
 def account_drawdown_pct(mt5, base, compounding=False):
     """How far the account is below its stored peak: % of the sizing base (fixed
-    equity_cap), or % of the peak itself when sizing compounds on real equity."""
-    acct, peak = mt5.account_info(), DrawdownBreaker.peak()
+    equity_cap), or % of the peak itself when sizing compounds on real equity.
+    Deposits/withdrawals are applied to the peak first, so they never count as gains or losses."""
+    peak = DrawdownBreaker.refresh(mt5)
+    acct = mt5.account_info()
     if acct is None or peak is None or not base:
         return 0.0
     return max(0.0, (peak - acct.equity) / float(peak if compounding else base) * 100)
@@ -726,6 +828,9 @@ class StrategyRunner:
                                      self.day_start_utc - timedelta(days=self.warmup_days))
         replay = _NoOrderBroker(broker)
         self.risk.new_day(broker.equity())
+        from fxbot.cashflow import CashWatcher
+        self._cash = CashWatcher()              # deposits/withdrawals from here on: see _apply_cash
+        self._cash.new(mt5)
         self.fired_day, self.cur_day, self.last_ts = None, None, None
         if bars is not None:
             for bar in bars.itertuples():
@@ -831,6 +936,18 @@ class StrategyRunner:
                         "; back to normal size" if self._streak_size_after and before >= int(self._streak_size_after)
                         else "")
 
+    def _apply_cash(self, mt5):
+        """A deposit/withdrawal today rescales the day's starting equity with the account, so the
+        daily loss limit only counts trading (fxbot/cashflow.py)."""
+        from fxbot import cashflow
+        equity = self.broker.equity()               # equity first, then the deals
+        fresh = self._cash.new(mt5)
+        if fresh and self.risk.day_start_equity:
+            old = self.risk.day_start_equity
+            self.risk.day_start_equity = cashflow.rescale(old, equity, sum(fresh.values()))
+            self.log.info("Deposit/withdrawal %+.2f: day-start equity %.2f -> %.2f for the daily loss limit",
+                          sum(fresh.values()), old, self.risk.day_start_equity)
+
     def _apply_risk_brake(self):
         """Cut risk per trade while the account is in a drawdown (live.risk_brake), and while
         this strategy is on a losing streak if live.losing_streak.size_after is set."""
@@ -867,6 +984,7 @@ class StrategyRunner:
         broker = self.broker
         new = bars[bars.index > self.last_ts] if self.last_ts is not None else bars
         had_pos = broker.position() is not None
+        self._apply_cash(mt5)
         if len(new):
             live_spread = broker.current_spread_pips()
             self.risk.quote_to_account = self.real_broker.quote_to_account()
@@ -1037,7 +1155,7 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
                 for st in r.last_status.values():
                     if st:
                         narrate.say("%s", _labelled(r.label, st))
-            DrawdownBreaker.update_peak(acct.equity)
+            DrawdownBreaker.refresh(mt5)
             summary_day = datetime.now(timezone.utc).astimezone(LONDON).date()
             overlay_path = _overlay_path(mt5, symbol)
             _remove_stale_overlays(overlay_path)
@@ -1144,7 +1262,7 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
                                 f" Open trade: {', '.join(open_now)}." if open_now else "")
                 acct = mt5.account_info()
                 if acct is not None:
-                    DrawdownBreaker.update_peak(acct.equity)
+                    DrawdownBreaker.refresh(mt5)
                 # Daily summary when a new London day starts
                 today = datetime.now(timezone.utc).astimezone(LONDON).date()
                 if today != summary_day:
