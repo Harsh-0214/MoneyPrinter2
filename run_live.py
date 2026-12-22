@@ -44,6 +44,9 @@ def _setup_logging(tag, verbose=False):
     console = logging.StreamHandler()
     console.setLevel(logging.INFO if verbose else logging.WARNING)
     console.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", "%H:%M:%S"))
+    from fxbot.redact import RedactFilter
+    for h in (fh, console):
+        h.addFilter(RedactFilter())               # never write the Telegram token to a log
     logging.basicConfig(level=logging.INFO, handlers=[console, fh])
     narrate.setup(console=True, file_handler=fh)
     return logging.getLogger("fxbot")

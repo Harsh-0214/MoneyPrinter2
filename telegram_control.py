@@ -260,9 +260,12 @@ def main():
     os.chdir(ROOT)
     sys.path.insert(0, str(ROOT))
     load_dotenv(ROOT / ".env")
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
-                        handlers=[logging.StreamHandler(),
-                                  logging.FileHandler(ROOT / "logs" / "telegram_control.log", encoding="utf-8")])
+    from fxbot.redact import RedactFilter
+    handlers = [logging.StreamHandler(),
+                logging.FileHandler(ROOT / "logs" / "telegram_control.log", encoding="utf-8")]
+    for h in handlers:
+        h.addFilter(RedactFilter())                           # never write the bot token to the log
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", handlers=handlers)
     token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
     if not token or not chat:
         sys.exit("Telegram is not set up (python setup_telegram.py).")

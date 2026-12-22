@@ -110,9 +110,13 @@ def send_telegram(text):
     if not token or not chat:
         print("Telegram not set up (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID in .env) - not sent.")
         return False
-    r = requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
-                      json={"chat_id": chat, "text": text[:3900], "disable_web_page_preview": True}, timeout=15)
-    r.raise_for_status()
+    from fxbot.redact import redact
+    try:
+        r = requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                          json={"chat_id": chat, "text": text[:3900], "disable_web_page_preview": True}, timeout=15)
+        r.raise_for_status()
+    except requests.RequestException as e:      # its message holds the URL, token included
+        raise RuntimeError(f"Telegram send failed: {redact(e)}") from None
     return True
 
 
