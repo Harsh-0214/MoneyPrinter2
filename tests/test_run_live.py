@@ -267,3 +267,39 @@ def test_margin_guard_stress_floor_keeps_all_stops_margin_level():
     assert 54000 <= B.sent[-1] <= 55000
     eq, mg = 8000 - B.sent[-1] / 1e5 * 1000, 6000 + B.sent[-1] / 1e5 * 2000
     assert eq / mg >= 1.05 - 1e-9
+
+
+def test_peak_lock_waits_when_windows_says_permission_denied(monkeypatch):
+    """Dec 22 2026: creating the lock while another bot deletes it gives PermissionError on Windows."""
+    real, calls = run_live.os.open, []
+    def flaky(path, *a, **k):
+        if str(path).endswith(".lock"):
+            calls.append(path)
+            if len(calls) <= 2:
+                raise PermissionError(13, "Permission denied", str(path))
+        return real(path, *a, **k)
+    monkeypatch.setattr(run_live.os, "open", flaky)
+    B = run_live.DrawdownBreaker
+    assert B.update_peak(52000.0) == 52000.0
+    assert len(calls) == 3
+    assert not B.STATE.with_name(B.STATE.name + ".lock").exists()      # released again
+
+
+def test_unreadable_peak_file_never_resets_the_peak(monkeypatch):
+    import pytest
+    B = run_live.DrawdownBreaker
+    B.update_peak(52000.0)
+    real, fails = type(B.STATE).read_text, [2]
+    def busy(self, *a, **k):
+        if self == B.STATE and fails[0] > 0:
+            fails[0] -= 1
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self, *a, **k)
+    monkeypatch.setattr(type(B.STATE), "read_text", busy)
+    monkeypatch.setattr(run_live.time, "sleep", lambda s: None)
+    assert B.update_peak(40000.0) == 52000.0                           # briefly locked: retried
+    fails[0] = 10 ** 6
+    with pytest.raises(PermissionError):                               # stays locked: an error,
+        B.update_peak(40000.0)
+    fails[0] = 0
+    assert B.peak() == 52000.0                                         # not a new, lower peak

@@ -303,9 +303,22 @@ class DrawdownBreaker:
 
     @classmethod
     def _load(cls):
+        """The stored state, or None if there is none (or it is unreadable garbage). A file that
+        exists but is briefly locked by Windows is retried, then raised: never taken for "no
+        file", which would restart the peak from today's equity and lift the drawdown limit."""
+        import json
+        for i in range(20):
+            try:
+                text = cls.STATE.read_text()
+                break
+            except PermissionError:
+                if i == 19:
+                    raise
+                time.sleep(0.05)
+            except Exception:
+                return None
         try:
-            import json
-            st = json.loads(cls.STATE.read_text())
+            st = json.loads(text)
             st["peak"] = float(st["peak"])
             return st
         except Exception:
@@ -314,15 +327,18 @@ class DrawdownBreaker:
     @classmethod
     def _save(cls, st):
         import json
+        from fxbot.news import _replace_retry
         cls.STATE.parent.mkdir(parents=True, exist_ok=True)
         tmp = cls.STATE.with_name(f"{cls.STATE.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(st))
-        os.replace(tmp, cls.STATE)              # atomic: other bots never read half a file
+        _replace_retry(tmp, cls.STATE)          # atomic: other bots never read half a file
 
     @classmethod
     def _lock(cls):
         """All bots share the file: one read-modify-write at a time (lock file, 5 s wait max;
-        a lock older than 30 s is left over from a crash and is taken over)."""
+        a lock older than 30 s is left over from a crash and is taken over).
+        Windows answers "permission denied" instead of "file exists" while another bot is just
+        deleting the lock: that is a busy lock too, not an error."""
         from contextlib import contextmanager
 
         @contextmanager
@@ -333,15 +349,15 @@ class DrawdownBreaker:
             while fd is None:
                 try:
                     fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                except FileExistsError:
+                except (FileExistsError, PermissionError):
+                    if time.time() > deadline:
+                        log.warning("Peak file lock still busy after 5 s: going ahead without it")
+                        break                   # go ahead unlocked rather than stall a bot
                     try:
                         if time.time() - lock.stat().st_mtime > 30:
                             lock.unlink()
-                            continue
                     except OSError:
-                        continue
-                    if time.time() > deadline:
-                        break                   # go ahead unlocked rather than stall a bot
+                        pass                    # just released, or being deleted: try again
                     time.sleep(0.05)
             try:
                 yield
