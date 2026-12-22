@@ -1081,6 +1081,9 @@ better in 2 periods, worse in none (~1-2 trades of difference in 8 years); +0.5R
 also +10.2R but worse in 2024-25. SPX500: every rule from +1R up is identical to no lock
 (+18.7R); nothing beats it. Still off pending the user's choice.
 
+Dec 22 2026: turned ON for GBPUSD Pullback only (+1R -> lock +0.75R), the user's choice, knowing
+the edge is small (~1-2 trades in 8 years, best of 60 rules so partly luck). SPX500 stays off.
+
 ## Dec 18 2026 - All-stops margin floor (`live.margin_stress_floor_pct`, research/run_small_account.py)
 
 Before each entry: if every open trade and the new one hit their stops, equity / margin must stay

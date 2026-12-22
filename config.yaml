@@ -271,6 +271,10 @@ pairs:
               exit_sma: 5
               max_hold_days: 10
               stop_atr: 1.5      # Nov 2026: 1.5xATR (was 3): PF 1.61, 4/5 years, smaller losses
+              protect_at_r: 1.0  # Dec 22 2026, user's choice: profit lock. Once an H1 candle closes
+              protect_lock_r: 0.75 #  +1R ahead, stop -> entry +0.75R (once per trade). Backtest
+                                 #   2019-26 +10.2R vs +9.3R off, worse in no period (best of a
+                                 #   60-rule grid, ~1-2 trades of difference: research/run_protect_stop.py)
           afternoon: []
 
   # --- Gold: its own strategy (daily trend following), not the London stack ---
