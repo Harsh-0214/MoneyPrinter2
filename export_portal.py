@@ -22,6 +22,7 @@ from pathlib import Path
 import pandas as pd
 
 from fxbot import account
+from fxbot import portal_english as english
 from fxbot.data import server_ts_to_utc
 from fxbot.narrate import REASON_WHY, TAG_WHY
 
@@ -156,6 +157,18 @@ def main(argv=None):
                 p["exits"].append((d.time, d.price, d.profit + d.commission + d.swap, d.comment, d.volume))
         open_now = {q.ticket: q for q in (mt5.positions_get() or [])}
 
+        # account balance just before each closing deal (for % returns): replay every deal ever
+        all_deals = sorted(mt5.history_deals_get(datetime(2015, 1, 1), now + timedelta(days=2)) or [],
+                           key=lambda d: (d.time_msc, d.ticket))
+        bal, bal_before_close, deposits = 0.0, {}, []
+        for d in all_deals:
+            delta = d.profit + d.commission + d.swap + getattr(d, "fee", 0.0)
+            if d.type == 2:                                    # balance operation (deposit / withdrawal)
+                deposits.append(dict(at=iso(server_ts_to_utc([d.time])[0]), amount=round(d.profit, 2)))
+            elif d.entry in (1, 3) and d.position_id not in bal_before_close:
+                bal_before_close[d.position_id] = bal
+            bal += delta
+
         trades, bars = [], []
         for pid, p in sorted(pos.items(), key=lambda kv: kv[1].get("t_in", 0)):
             if "t_in" not in p or str(p.get("tag", "")).startswith("test_"):
@@ -211,6 +224,7 @@ def main(argv=None):
                 why_exit = REASON_WHY.get(c) or EXIT_WORDS.get(key) or (c or "closed by the bot")
                 if pid in manual:
                     why_exit = "closed while hand-managed (" + (EXIT_WORDS.get(key) or c or "by hand") + ")"
+                row["balance_before"] = round(bal_before_close[pid], 2) if pid in bal_before_close else None
                 row.update(status="closed", closed=iso(t_out), exit=rnd(p_out), pnl=round(pnl, 2),
                            r=round((p_out - p["p_in"]) * sgn / risk, 2) if risk else None,
                            why_exit=why_exit[0].upper() + why_exit[1:])
@@ -221,23 +235,33 @@ def main(argv=None):
                            r=round((price - p["p_in"]) * sgn / risk, 2) if (risk and price) else None,
                            why_exit="", current_stop=rnd(cur_sl))
             row.setdefault("current_stop", cur_sl)
+            # plain-English versions for the portal (never raise)
+            row["entry_en"] = english.explain_entry(row["strategy"], pair, side, row["why_entry"])
+            row["setup_en"] = english.explain_setup(row["strategy"], pair, side, row["setup"]) if row["setup"] else ""
+            row["sizing_en"] = english.explain_sizing(pair, row["sizing"]) if row["sizing"] else ""
+            row["exit_en"] = (english.explain_exit(row["strategy"], row["why_exit"], row.get("pnl"), row.get("r"))
+                              if row["status"] == "closed" else "")
             trades.append(row)
 
-            # candles around the trade
-            span = t_out - t_in
-            tf, pad, step = ((mt5.TIMEFRAME_M15, timedelta(hours=10), timedelta(minutes=15)) if span < timedelta(days=1)
-                             else (mt5.TIMEFRAME_H1, timedelta(days=2), timedelta(hours=1)) if span < timedelta(days=6)
-                             else (mt5.TIMEFRAME_H4, timedelta(days=5), timedelta(hours=4)))
-            frm = (t_in - pad).to_pydatetime()
-            to = min((t_out + pad / 2).to_pydatetime(), now + timedelta(hours=8))
-            rates = mt5.copy_rates_range(p["symbol"], tf, frm + timedelta(hours=10), to + timedelta(hours=10))
-            if rates is not None and len(rates):
+            # candles around the trade in three timeframes (the portal switches and zooms between them)
+            for tf_name, tf, before, after, cap in (("15m", mt5.TIMEFRAME_M15, timedelta(days=2), timedelta(days=1), 420),
+                                                    ("1h", mt5.TIMEFRAME_H1, timedelta(days=8), timedelta(days=3), 420),
+                                                    ("4h", mt5.TIMEFRAME_H4, timedelta(days=30), timedelta(days=8), 420)):
+                lo_t = t_in - before
+                hi_t = min(t_out + after, pd.Timestamp(now) + pd.Timedelta(hours=1))
+                # MT5 range args are server-clock times; ask a little wider and trim in UTC
+                rates = mt5.copy_rates_range(p["symbol"], tf, (lo_t - pd.Timedelta(hours=12)).to_pydatetime().replace(tzinfo=None),
+                                             (hi_t + pd.Timedelta(hours=12)).to_pydatetime().replace(tzinfo=None))
+                if rates is None or not len(rates):
+                    continue
                 ts = server_ts_to_utc(rates["time"])
-                keep = [(t, r) for t, r in zip(ts, rates) if t_in - pad <= t <= pd.Timestamp(to)]
-                if len(keep) > 220:
-                    keep = keep[-220:]
+                keep = [(t, r) for t, r in zip(ts, rates) if lo_t <= t <= hi_t]
+                if len(keep) > cap:                         # keep the part around the trade
+                    i_in = next((i for i, (t, _) in enumerate(keep) if t >= t_in), 0)
+                    start = max(0, min(i_in - cap // 3, len(keep) - cap))
+                    keep = keep[start:start + cap]
                 for t, r in keep:
-                    bars.append(dict(ticket=str(pid), t=iso(t), o=rnd(float(r["open"])), h=rnd(float(r["high"])),
+                    bars.append(dict(ticket=str(pid), tf=tf_name, t=iso(t), o=rnd(float(r["open"])), h=rnd(float(r["high"])),
                                      l=rnd(float(r["low"])), c=rnd(float(r["close"]))))
 
         # bots
@@ -246,8 +270,10 @@ def main(argv=None):
             st = last_status.get(pair)
             last_evt = next((x for x in reversed(jl) if x[1] == pair), None)
             op = next((t for t in trades if t["pair"] == pair and t["status"] == "open"), None)
+            sm = re.match(r"\[([^\]]+)\]", st[1]) if st else None
+            status_en = english.explain_setup(sm[1] if sm else "", pair, "", st[1]) if st else ""
             bots.append(dict(pair=pair, running="yes" if account.bot_running(pair, "demo") else "no",
-                             status=st[1] if st else "", status_at=iso(local_to_utc(st[0])) if st else None,
+                             status=st[1] if st else "", status_en=status_en, status_at=iso(local_to_utc(st[0])) if st else None,
                              last_event=(last_evt[2] + ": " + last_evt[3]) if last_evt else "",
                              last_event_at=iso(local_to_utc(last_evt[0])) if last_evt else None,
                              open_trade=(f"{op['side']} {op['lots']} lots ({op['strategy']})" if op else "none"),
@@ -285,8 +311,9 @@ def main(argv=None):
     write("bots.csv", bots)
     write("trades.csv", trades, ["ticket", "pair", "strategy", "side", "lots", "status", "opened", "entry", "stop",
                                  "target", "current_stop", "closed", "exit", "pnl", "r", "spread_pips",
-                                 "why_entry", "setup", "sizing", "why_exit", "hand_managed"])
-    write("bars.csv", bars, ["ticket", "t", "o", "h", "l", "c"])
+                                 "why_entry", "setup", "sizing", "why_exit", "hand_managed", "balance_before",
+                                 "entry_en", "setup_en", "sizing_en", "exit_en"])
+    write("bars.csv", bars, ["ticket", "tf", "t", "o", "h", "l", "c"])
     write("equity.csv", eq_rows, ["date", "equity", "kind"])
     write("events.csv", events, ["at", "pair", "kind", "text"])
     print(f"portal export: {len(trades)} trades, {len(bars)} candles, {len(events)} events -> {OUT}")
