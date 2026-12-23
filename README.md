@@ -93,7 +93,7 @@ a 1-in-100 worst drop of −31% and the deepest −32%. From $5,000 (minimum lot
 
 | I want to... | Do this |
 |---|---|
-| **Start the bots** | Double-click `start_bots.bat`. It opens MetaTrader, one window per market (4) and the Telegram listener. |
+| **Start the bots** | Double-click `start_bots.bat`. It opens MetaTrader, one window per market (5) and the Telegram listener. |
 | **Stop the bots** | Double-click `stop_bots.bat`. Open trades stay open; their stops still protect them. |
 | **See what a bot is thinking** | Its window explains itself in plain sentences ("waiting for...", "wants to BUY because..."). |
 | **See why it didn't trade** | Lines like `GBPUSD London did not trade: price broke above the overnight range, but the 50-day trend is DOWN, so it only sells today.` |
@@ -269,6 +269,11 @@ python run_live.py --pair GBPUSD --sleeve pullback   # one strategy only (testin
 - A second copy for the same market refuses to start, so trades can't be doubled.
 - Logs: `logs/live_<PAIR>_<date>.log` (tagged `[London]`, `[Pullback]`, `[Trend 55d]`, ...),
   `logs/journal_<date>.log` (important events, all markets), `logs/fidelity.log`, `logs/telegram_control.log`.
+- Restarts are safe: the daily loss limit keeps the day's starting equity (`data/state/day_start.json`),
+  and trades already taken today still count towards the day's limit.
+- Signals more than 10 minutes old (PC asleep, MT5 frozen) are not traded; exits still happen. An
+  exit the broker refuses is retried every poll. Only one bot sends an order at a time
+  (`data/state/order.lock`), so two bots can't both use the last of the risk or margin room.
 - Stall watchdog: no new candles for 20 min while the market is open (3 h for hourly) → reconnect.
 - Closes positions by ticket (required on a hedging account).
 

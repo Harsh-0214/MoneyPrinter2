@@ -26,7 +26,7 @@ EVENT_PATTERNS = [
     (re.compile(r"Stop moved"), "STOP"),
     (re.compile(r"Closing position|Position closed"), "CLOSE"),
     (re.compile(r"^CLOSED|\bCLOSED "), "CLOSED"),
-    (re.compile(r"RISK CAP"), "SKIP"),
+    (re.compile(r"RISK CAP|MARGIN: trade skipped|SPREAD: .*skipped|LATE: |\bSKIP \("), "SKIP"),
     (re.compile(r"\bNEWS\b"), "NEWS"),
     (re.compile(r"not traded"), "SKIP"),
     (re.compile(r"DAILY SUMMARY"), "DAILY"),

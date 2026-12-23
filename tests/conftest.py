@@ -11,3 +11,5 @@ def _no_live_peak_file(tmp_path, monkeypatch):
     except Exception:
         return
     monkeypatch.setattr(run_live.DrawdownBreaker, "STATE", tmp_path / "peak_equity.json")
+    monkeypatch.setattr(run_live.DayStart, "STATE", tmp_path / "day_start.json")
+    monkeypatch.setattr(run_live.OneAtATime, "LOCK", tmp_path / "order.lock")

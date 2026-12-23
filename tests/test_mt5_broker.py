@@ -10,6 +10,7 @@ mt5_mock = MagicMock()
 mt5_mock.ACCOUNT_TRADE_MODE_DEMO = 0
 mt5_mock.ACCOUNT_TRADE_MODE_REAL = 1
 mt5_mock.TRADE_RETCODE_DONE = 10009
+mt5_mock.TRADE_RETCODE_DONE_PARTIAL = 10010
 mt5_mock.ORDER_TYPE_BUY = 0
 mt5_mock.ORDER_TYPE_SELL = 1
 mt5_mock.ORDER_FILLING_FOK = 0
@@ -18,7 +19,10 @@ mt5_mock.ORDER_FILLING_RETURN = 2
 sys.modules["MetaTrader5"] = mt5_mock
 
 from fxbot.brokers.base import Order  # noqa: E402
+from fxbot.brokers import mt5_broker  # noqa: E402
 from fxbot.brokers.mt5_broker import MT5Broker  # noqa: E402
+
+mt5_broker.mt5 = mt5_mock          # also when another test file imported it first
 
 CFG = {
     "live": {"symbol": "EURUSD", "server_tz": "Europe/Helsinki", "magic": 12345},

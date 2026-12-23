@@ -5,8 +5,9 @@ cfg["live"] fields required:
     server_tz   : str  — broker server timezone, e.g. "Europe/Helsinki"
     magic       : int  — unique magic number so the bot only manages its own orders
 """
+import math
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
 from typing import List, Optional
 
 import pandas as pd
@@ -25,6 +26,8 @@ PIP = 0.0001  # EUR/USD
 
 
 from .. import account as _account
+
+HISTORY_DAYS = 400          # how far back `trades` looks: far enough for the entry of any multi-day trade
 
 MANUAL_FILE = str(_account.state_dir() / "manual_tickets.json")   # per account (demo / live)
 
@@ -47,6 +50,12 @@ def _units(x):
     r = round(x)
     return int(r) if abs(x - r) < 1e-6 else round(x, 6)
 
+
+def _why(result):
+    """order_send's answer in words (it returns None when the terminal didn't take the request)."""
+    return "no answer from MetaTrader" if result is None else f"retcode={result.retcode} '{result.comment}'"
+
+
 class MT5Broker(Broker):
     def __init__(self, cfg: dict, logger, allow_live: bool = False):
         if mt5 is None:
@@ -67,14 +76,22 @@ class MT5Broker(Broker):
         )
         self._logger = logger
 
+        self._close_due = None          # (ticket, reason) of a close the broker refused: see retry_close
+
         path = os.environ.get("MT5_TERMINAL_PATH")
-        if os.environ.get("MT5_LOGIN"):
-            init_kwargs: dict = dict(login=int(os.environ["MT5_LOGIN"]),
+        env_login, want = os.environ.get("MT5_LOGIN"), _account.settings().get("login")
+        if env_login and _account.current() and str(want) != env_login.strip():
+            # .env holds ONE login. Using it for another account's bots would log that account's
+            # terminal into the wrong account (e.g. the live terminal into the demo).
+            logger.info("MT5_LOGIN in .env is not the %s account's login - ignored", _account.label())
+            env_login = None
+        if env_login:
+            init_kwargs: dict = dict(login=int(env_login),
                                      password=os.environ["MT5_PASSWORD"],
                                      server=os.environ["MT5_SERVER"])
         else:
             # No credentials in .env: attach to the terminal's logged-in account
-            logger.info("MT5_LOGIN not set - attaching to the running terminal's account")
+            logger.info("No MT5 login to use from .env - attaching to the running terminal's account")
             init_kwargs = {}
         if path:
             init_kwargs["path"] = path
@@ -92,6 +109,10 @@ class MT5Broker(Broker):
             raise RuntimeError(
                 "Safety: not a demo account. Pass allow_live=True to override."
             )
+
+        wrong = _account.check_login(account)      # again after connecting: the login may have changed
+        if wrong:
+            raise RuntimeError(f"WRONG ACCOUNT: {wrong}")
 
         mode = "DEMO" if account.trade_mode == mt5.ACCOUNT_TRADE_MODE_DEMO else "LIVE"
         logger.info(
@@ -134,7 +155,7 @@ class MT5Broker(Broker):
 
         lots = self._to_lots(order.units, info)
         if lots <= 0:
-            self._logger.error("submit: computed lots=0 for units=%d", order.units)
+            self._logger.error("submit: %s units is under the broker's minimum size, order not sent", order.units)
             return False
 
         tick = mt5.symbol_info_tick(self._symbol)
@@ -170,13 +191,9 @@ class MT5Broker(Broker):
         )
 
         result = mt5.order_send(request)
-        if result.retcode != mt5.TRADE_RETCODE_DONE:
-            self._logger.error(
-                "order_send failed: retcode=%d '%s' | last_error=%s",
-                result.retcode,
-                result.comment,
-                mt5.last_error(),
-            )
+        # DONE_PARTIAL: filled in part, so there IS a position now
+        if result is None or result.retcode not in (mt5.TRADE_RETCODE_DONE, mt5.TRADE_RETCODE_DONE_PARTIAL):
+            self._logger.error("order_send failed: %s | last_error=%s", _why(result), mt5.last_error())
             return False
 
         self._logger.info(
@@ -188,22 +205,26 @@ class MT5Broker(Broker):
         return True
 
     def close_position(self, reason: str = "manual") -> None:
+        """Close the open trade. Several strategies decide on an exit only once a day, so a close
+        the broker refuses is remembered and tried again every poll (retry_close)."""
         pos = self.position()
-        if pos is None:
+        ticket = self._my_ticket() if pos is not None else None
+        if ticket is None:
+            self._close_due = None
             return
+        retrying = self._close_due is not None and self._close_due[0] == ticket
+        self._close_due = (ticket, reason)
+        # one error (it goes to the phone), then warnings while it keeps trying
+        complain = self._logger.warning if retrying else self._logger.error
 
         info = mt5.symbol_info(self._symbol)
         if info is None:
-            self._logger.error("close_position: symbol %s not found", self._symbol)
-            return
-
-        ticket = self._my_ticket()
-        if ticket is None:
+            complain("close_position: symbol %s not found, will retry", self._symbol)
             return
         close_type = mt5.ORDER_TYPE_SELL if pos.side == 1 else mt5.ORDER_TYPE_BUY
         tick = mt5.symbol_info_tick(self._symbol)
         if tick is None:
-            self._logger.error("close_position: no price from MT5 for %s, will retry", self._symbol)
+            complain("close_position: no price from MT5 for %s, will retry", self._symbol)
             return
         price = tick.bid if pos.side == 1 else tick.ask
         lots = self._to_lots(pos.units, info)
@@ -226,17 +247,24 @@ class MT5Broker(Broker):
 
         self._logger.info("Closing position: reason=%s price=%.5f", reason, price)
         result = mt5.order_send(request)
-        if result.retcode != mt5.TRADE_RETCODE_DONE:
-            self._logger.error(
-                "close_position failed: retcode=%d '%s' | last_error=%s",
-                result.retcode,
-                result.comment,
-                mt5.last_error(),
-            )
+        if result is None or result.retcode != mt5.TRADE_RETCODE_DONE:
+            complain("close_position failed: %s | last_error=%s - will retry every poll",
+                     _why(result), mt5.last_error())
         else:
+            self._close_due = None
             self._logger.info(
                 "Position closed: ticket=%d fill_price=%.5f", result.order, result.price
             )
+
+    def retry_close(self) -> None:
+        """Called every poll: finish a close the broker refused earlier, if that trade is still open."""
+        if self._close_due is None:
+            return
+        ticket, reason = self._close_due
+        if self._my_ticket() != ticket:            # closed meanwhile (stop, by hand) or now hands-off
+            self._close_due = None
+            return
+        self.close_position(reason)
 
     def update_stop(self, new_stop_price: float, take_profit=None) -> None:
         pos = self.position()
@@ -260,10 +288,8 @@ class MT5Broker(Broker):
             "position": ticket,
         }
         result = mt5.order_send(request)
-        if result.retcode != mt5.TRADE_RETCODE_DONE:
-            self._logger.error(
-                "update_stop failed: retcode=%d '%s'", result.retcode, result.comment
-            )
+        if result is None or result.retcode != mt5.TRADE_RETCODE_DONE:
+            self._logger.error("update_stop failed: %s", _why(result))
         else:
             self._logger.info("Stop moved to %.5f%s", new_stop_price,
                               f", target moved to {new_tp:.5f}" if take_profit is not None else "")
@@ -304,19 +330,23 @@ class MT5Broker(Broker):
 
     @property
     def trades(self) -> List[Trade]:
-        """Today's closed trades built from MT5 deal history, filtered by magic."""
-        today = datetime.now(timezone.utc).replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
-        deals = mt5.history_deals_get(today, datetime.now(timezone.utc))
+        """This bot's closed trades from MT5 deal history (last HISTORY_DAYS), oldest exit first.
+
+        MT5 stamps deals in SERVER time (UTC+2/+3), so a search ending "now" in UTC misses every
+        trade closed in the last 2-3 hours; and one starting today misses the entry of a trade
+        opened on an earlier day. Hence the wide window."""
+        now = datetime.now()
+        deals = mt5.history_deals_get(now - timedelta(days=HISTORY_DAYS), now + timedelta(days=2))
         if not deals:
             return []
 
+        # A trade is ours if we OPENED it; a close by hand in MT5 carries magic 0
+        mine = {d.position_id for d in deals if d.magic == self._magic and d.entry == mt5.DEAL_ENTRY_IN
+                and d.symbol == self._symbol}
         by_pos: dict = {}
         for d in deals:
-            if d.magic != self._magic:
-                continue
-            by_pos.setdefault(d.position_id, []).append(d)
+            if d.position_id in mine:
+                by_pos.setdefault(d.position_id, []).append(d)
 
         result = []
         for _, ds in by_pos.items():
@@ -329,7 +359,8 @@ class MT5Broker(Broker):
             side = 1 if entry.type == mt5.DEAL_TYPE_BUY else -1
             units = _units(entry.volume * self._contract())
             total_commission = sum(d.commission for d in ds)
-            total_pnl = sum(d.profit for d in ds) + total_commission
+            swap = sum(d.swap for d in ds)
+            total_pnl = sum(d.profit for d in ds) + total_commission + swap
 
             # r_multiple: MT5 deals don't store the original SL price, so we
             # approximate using the actual risk taken (entry -> exit distance).
@@ -342,19 +373,32 @@ class MT5Broker(Broker):
                 Trade(
                     side=side,
                     units=units,
-                    entry_time=pd.Timestamp(entry.time, unit="s", tz="UTC"),
+                    entry_time=server_ts_to_utc([entry.time])[0],
                     entry_price=entry.price,
-                    exit_time=pd.Timestamp(exit_deal.time, unit="s", tz="UTC"),
+                    exit_time=server_ts_to_utc([exit_deal.time])[0],
                     exit_price=exit_deal.price,
                     pnl=total_pnl,
                     commission=total_commission,
                     r_multiple=r_mult,
                     exit_reason=exit_deal.comment or "unknown",
                     tag=entry.comment or "",
+                    swap=swap,
                 )
             )
 
-        return result
+        return sorted(result, key=lambda t: t.exit_time)
+
+    def entry_times(self, since_utc) -> list:
+        """When this bot opened its trades since `since_utc` (UTC, oldest first), open or closed."""
+        now = datetime.now()
+        frm = since_utc.replace(tzinfo=None) - timedelta(days=2)
+        deals = mt5.history_deals_get(frm, now + timedelta(days=2)) or []
+        first = {}
+        for d in deals:
+            if d.magic == self._magic and d.symbol == self._symbol and d.entry == mt5.DEAL_ENTRY_IN:
+                first[d.position_id] = min(d.time, first.get(d.position_id, d.time))
+        times = [server_ts_to_utc([t])[0] for t in sorted(first.values())]
+        return [t for t in times if t >= pd.Timestamp(since_utc)]
 
     def shutdown(self) -> None:
         mt5.shutdown()
@@ -378,10 +422,12 @@ class MT5Broker(Broker):
         return ps[0].ticket if ps else None
 
     def _to_lots(self, units: int, symbol_info) -> float:
-        """Convert integer units to a valid lot size for this symbol."""
+        """Units -> a valid lot size, rounded DOWN; 0 if that is under the broker's minimum.
+        Never up: the size already carries the full risk, and the margin guard may have shrunk it."""
         step = symbol_info.volume_step
-        lots = round(units / self._contract() / step) * step
-        lots = max(symbol_info.volume_min, min(symbol_info.volume_max, lots))
+        lots = min(symbol_info.volume_max, math.floor(units / self._contract() / step + 1e-6) * step)
+        if lots < symbol_info.volume_min - 1e-9:
+            return 0.0
         return round(lots, 8)
 
     def _filling_mode(self, symbol_info):

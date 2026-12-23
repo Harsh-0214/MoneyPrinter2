@@ -26,9 +26,30 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from fxbot import account as fxaccount   # demo + live side by side: folders, terminal, login
+from fxbot.shared_state import DayStart, file_lock
 
 LONDON = zoneinfo.ZoneInfo("Europe/London")
 SHADOW_FILE = str(fxaccount.state_dir() / "shadow_rule_h.csv")   # watch-only rule verdicts (see _collect_shadow)
+
+
+class DailyFileHandler(logging.FileHandler):
+    """logs/live_<tag>_<date>.log, moving on to a new file at midnight. (A plain FileHandler kept a
+    bot that ran for days on its start date's file, so /status and /whatsup found no log for today.)"""
+
+    def __init__(self, folder, tag):
+        self._folder, self._tag = Path(folder), tag
+        super().__init__(self._path(), encoding="utf-8")
+
+    def _path(self):
+        return self._folder / f"live_{self._tag}_{datetime.now():%Y%m%d}.log"
+
+    def emit(self, record):
+        path = os.path.abspath(self._path())
+        if path != self.baseFilename:
+            self.close()
+            self.baseFilename = path
+            self.stream = self._open()
+        super().emit(record)
 
 
 def _setup_logging(tag, verbose=False):
@@ -38,8 +59,7 @@ def _setup_logging(tag, verbose=False):
     from fxbot import narrate
     logs = fxaccount.log_dir()
     logs.mkdir(parents=True, exist_ok=True)
-    today = datetime.now().strftime("%Y%m%d")
-    fh = logging.FileHandler(logs / f"live_{tag}_{today}.log", encoding="utf-8")
+    fh = DailyFileHandler(logs, tag)
     fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     console = logging.StreamHandler()
     console.setLevel(logging.INFO if verbose else logging.WARNING)
@@ -125,11 +145,31 @@ class PortfolioRiskGuard:
     Open risk = what each open bot position (any of our magic numbers, any market)
     would lose if its stop were hit now, in account currency. A position whose stop
     is at or past its entry (breakeven / trailing) counts as zero.
+
+    With cap_pct and symbol the cap follows the account's equity and the new trade counts at what
+    IT would lose at its stop. The fixed amounts (worked out when the bot connected) went stale as
+    the account grew or shrank, and ignored the risk brake's and margin guard's smaller sizes.
     """
 
-    def __init__(self, broker, mt5, magics, cap_money, new_trade_risk):
+    def __init__(self, broker, mt5, magics, cap_money, new_trade_risk, cap_pct=None, symbol=None):
         self._b, self._mt5, self._magics = broker, mt5, set(magics)
-        self._cap, self._new = cap_money, new_trade_risk
+        self._cap, self._new, self._cap_pct, self._symbol = cap_money, new_trade_risk, cap_pct, symbol
+
+    def cap(self):
+        return self._cap_pct / 100 * self._b.equity() if self._cap_pct else self._cap
+
+    def _order_risk(self, order):
+        mt5 = self._mt5
+        if self._symbol is None:
+            return self._new
+        info, tick = mt5.symbol_info(self._symbol), mt5.symbol_info_tick(self._symbol)
+        if info is None or tick is None:
+            return self._new
+        buy = order.side == 1
+        loss = mt5.order_calc_profit(mt5.ORDER_TYPE_BUY if buy else mt5.ORDER_TYPE_SELL, self._symbol,
+                                     order.units / (info.trade_contract_size or 100000),
+                                     tick.ask if buy else tick.bid, order.stop_loss)
+        return self._new if loss is None else abs(min(loss, 0.0))
 
     def open_risk(self):
         mt5 = self._mt5
@@ -145,14 +185,13 @@ class PortfolioRiskGuard:
         return total
 
     def submit(self, order):
-        used = self.open_risk()
-        if used + self._new > self._cap + 1e-6:
-            log.warning("RISK CAP: %.0f already at risk + %.0f new > cap %.0f - trade skipped",
-                        used, self._new, self._cap)
+        used, new, cap = self.open_risk(), self._order_risk(order), self.cap()
+        if used + new > cap + 1e-6:
+            log.warning("RISK CAP: %.0f already at risk + %.0f new > cap %.0f - trade skipped", used, new, cap)
             from fxbot import narrate
             narrate.say("Trade skipped: open trades already risk %s and this one adds %s, over the "
                         "total limit of %s (live.max_open_risk_pct).",
-                        f"{used:,.0f}", f"{self._new:,.0f}", f"{self._cap:,.0f}")
+                        f"{used:,.0f}", f"{new:,.0f}", f"{cap:,.0f}")
             return False
         return self._b.submit(order)
 
@@ -249,6 +288,44 @@ class MarginGuard:
         order.units = int(order.units * f) if isinstance(order.units, int) else round(int(order.units * f * 10) / 10, 6)
         log.warning("[%s] MARGIN: trade shrunk %s -> %s units to keep %s", self.who, old, order.units, why)
         return self._b.submit(order)
+
+    def equity(self): return self._b.equity()
+    def position(self): return self._b.position()
+    def current_spread_pips(self): return self._b.current_spread_pips()
+    def close_position(self, reason="manual"): return self._b.close_position(reason)
+    def update_stop(self, new_stop_price, take_profit=None): return self._b.update_stop(new_stop_price, take_profit)
+    def shutdown(self): return self._b.shutdown()
+
+    @property
+    def trades(self):
+        return self._b.trades
+
+
+class OneAtATime:
+    """Only one bot of the account checks the limits and sends an order at a time.
+
+    EURUSD and GBPUSD both decide at 10:30 and every bot polls 5 s after the candle, so two bots
+    could each see "enough room" and both trade, together past the open-risk or margin limit."""
+
+    LOCK = fxaccount.state_dir() / "order.lock"
+
+    def __init__(self, broker, who, wait_s=30.0):
+        self._b, self.who, self.wait_s = broker, who, wait_s
+
+    def submit(self, order):
+        with file_lock(self.LOCK, self.wait_s) as held:
+            if not held:                        # can't check safely: no trade rather than a blind one
+                from fxbot import narrate
+                log.error("[%s] ORDER LOCK busy for %.0f s - entry skipped", self.who, self.wait_s)
+                narrate.say("%s skipped a trade: another bot was still sending an order.", self.who)
+                return False
+            ok = self._b.submit(order)
+            if ok:                              # let the next bot see this trade in the account
+                for _ in range(20):
+                    if self._b.position() is not None:
+                        break
+                    time.sleep(0.1)
+            return ok
 
     def equity(self): return self._b.equity()
     def position(self): return self._b.position()
@@ -517,6 +594,11 @@ def stalled(last_bar_start, timeframe, now_utc):
     return now - (pd.Timestamp(last_bar_start) + tf) > allowed
 
 
+def _utcnow():
+    import pandas as pd
+    return pd.Timestamp.now(tz="UTC")
+
+
 def _utc(t):
     """Any timestamp (naive = UTC, as server_ts_to_utc returns) -> tz-aware UTC."""
     import pandas as pd
@@ -524,10 +606,39 @@ def _utc(t):
     return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
 
 
-class _NoOrderBroker:
-    """Used while replaying today's bars at startup: state only, no orders."""
+MAX_ENTRY_DELAY_S = 600        # a signal older than this is not traded any more (see _LateBarBroker)
 
-    def __init__(self, broker):
+
+class _LateBarBroker:
+    """For candles that closed too long ago (the PC slept, MT5 froze): exits and stop moves still go
+    through, but no entry. The backtest enters at the candle's close; a market order sent hours
+    later at whatever the price is now is a different trade."""
+
+    def __init__(self, broker, who):
+        self._b, self.who, self.bar_close, self._said = broker, who, None, False
+
+    def submit(self, order):
+        from fxbot import narrate
+        if self._said:                          # the same signal repeats on every candle: say it once
+            return False
+        self._said = True
+        log.warning("[%s] LATE: signal from the candle closed %s - entry skipped", self.who, self.bar_close)
+        narrate.say("%s skipped a trade: its signal is from %s, when the bot was not getting candles.",
+                    self.who, self.bar_close.strftime("%H:%M UTC"))
+        return False
+
+    def __getattr__(self, name):
+        return getattr(self._b, name)
+
+
+class _NoOrderBroker:
+    """Used while replaying past bars at startup: state only, no orders. `entries` = when this bot
+    really opened trades: a replayed signal it took then counts as taken again, so a restart can't
+    hand out the day's trade twice (or re-arm a gold add-on that was already used)."""
+
+    def __init__(self, broker, entries=(), timeframe="5min"):
+        import pandas as pd
+        self._entries, self._tf = [_utc(t) for t in entries], pd.Timedelta(timeframe)
         self._b = broker
         self.trades = []
         self.now = None             # time of the bar being replayed
@@ -545,7 +656,18 @@ class _NoOrderBroker:
         return p
 
     def current_spread_pips(self): return self._b.current_spread_pips()
-    def submit(self, order): return False
+
+    def submit(self, order):
+        """True if the bot really opened a trade on this candle's signal."""
+        import pandas as pd
+        if self.now is None:
+            return False
+        close = _utc(self.now) + self._tf
+        for t in self._entries:
+            if close - pd.Timedelta(minutes=1) <= t < close + self._tf:
+                self._entries.remove(t)
+                return True
+        return False
 
     def close_position(self, reason=""):
         if self.missed_exit is None and self.position() is not None:
@@ -640,7 +762,7 @@ def _fetch_completed_bars(mt5, symbol, smt_symbol, cfg, start_utc):
     if m1 is None or len(m1) == 0:
         return None
     bars = m1.copy() if mt_tf != mt5.TIMEFRAME_M1 else resample(m1, tf)
-    now = pd.Timestamp.now(tz="UTC")
+    now = _utcnow()
     bars = bars[bars.index + tf_delta <= now]          # completed bars only
     bars = bars[bars.index >= pd.Timestamp(start_utc)]
     bars["spread_pips"] = compute_spread_pips(bars, cfg["costs"])
@@ -796,7 +918,7 @@ class StrategyRunner:
 
     # ------------------------------------------------------------------ startup
     def connect(self, mt5):
-        from fxbot.backtest import route_morning
+        from fxbot.backtest import _slot_used, route_morning
         from fxbot.brokers.mt5_broker import MT5Broker
         from fxbot.risk import RiskManager
         cfg = self.cfg
@@ -816,7 +938,8 @@ class StrategyRunner:
         max_open = cfg["live"].get("max_open_risk_pct")
         if max_open:
             broker = guard = PortfolioRiskGuard(broker, mt5, self.all_magics,
-                                                float(max_open) / 100 * base, risk_money)
+                                                float(max_open) / 100 * base, risk_money,
+                                                cap_pct=float(max_open), symbol=self.symbol)
         max_margin = cfg["live"].get("max_margin_used_pct")
         if max_margin:
             floor = cfg["live"].get("margin_stress_floor_pct")
@@ -828,6 +951,7 @@ class StrategyRunner:
         mult = cfg["live"].get("max_spread_mult")
         if mult:
             broker = SpreadGuard(broker, float(mult) * float(cfg["costs"]["spread_pips"]), self.label)
+        broker = OneAtATime(broker, self.label)
         # Outermost: explains every order / stop move / close in plain English
         info = mt5.symbol_info(self.symbol)
         broker = narrate.NarratingBroker(
@@ -835,7 +959,7 @@ class StrategyRunner:
             float(info.trade_contract_size) if info else 100000.0, risk_money,
             currency=(mt5.account_info().currency if mt5.account_info() else "CAD"),
             open_risk_fn=guard.open_risk if guard else None,
-            risk_cap=guard._cap if guard else None, mt5=mt5)
+            risk_cap=guard.cap() if guard else None, mt5=mt5)
         self.broker = broker
         for s in [self.symbol] + ([self.smt_symbol] if self.smt_symbol else []):
             mt5.symbol_select(s, True)
@@ -851,10 +975,11 @@ class StrategyRunner:
         now_local = datetime.now(timezone.utc).astimezone(LONDON)
         self.day_start_utc = now_local.replace(hour=0, minute=0, second=0,
                                                microsecond=0).astimezone(timezone.utc)
-        bars = _fetch_completed_bars(mt5, self.symbol, self.smt_symbol, cfg,
-                                     self.day_start_utc - timedelta(days=self.warmup_days))
-        replay = _NoOrderBroker(broker)
-        self.risk.new_day(broker.equity())
+        replay_from = self.day_start_utc - timedelta(days=self.warmup_days)
+        bars = _fetch_completed_bars(mt5, self.symbol, self.smt_symbol, cfg, replay_from)
+        entries = self.real_broker.entry_times(replay_from)
+        replay = _NoOrderBroker(broker, entries, cfg["data"]["timeframe"])
+        self._new_day(now_local.date())
         from fxbot.cashflow import CashWatcher
         self._cash = CashWatcher()              # deposits/withdrawals from here on: see _apply_cash
         self._cash.new(mt5)
@@ -880,6 +1005,11 @@ class StrategyRunner:
             self.fired_day = self.cur_day           # a position from today uses the slot
             for s in self.morning:
                 s.mark_fired()
+        # Trades opened today use up the day's slot even if the replay didn't reproduce their signal
+        today = _london_local(datetime.now(timezone.utc))[0]
+        n_today = sum(1 for t in entries if t >= self.day_start_utc)
+        if n_today > _slot_used(self.fired_day, today, self.slot_limit):
+            self.fired_day = today if self.slot_limit == 1 else (today, n_today)
         self.risk.quote_to_account = self.real_broker.quote_to_account()
         self.risk.on_news_skip = self._log_news_skip       # after replay: only live skips are logged
         self._init_streak(mt5)
@@ -963,6 +1093,15 @@ class StrategyRunner:
                         "; back to normal size" if self._streak_size_after and before >= int(self._streak_size_after)
                         else "")
 
+    def _new_day(self, day):
+        """Reference for the daily loss limit: the account's equity at the start of the London day,
+        shared by all bots and kept across restarts (fxbot/shared_state.py)."""
+        equity = self.broker.equity()
+        acct, start = self._mt5.account_info(), DayStart.get(self._mt5, day)
+        if acct is not None and start is not None:
+            equity += start - acct.equity           # also right with live.equity_cap (shifted equity)
+        self.risk.new_day(equity)
+
     def _apply_cash(self, mt5):
         """A deposit/withdrawal today rescales the day's starting equity with the account, so the
         daily loss limit only counts trading (fxbot/cashflow.py)."""
@@ -1000,6 +1139,7 @@ class StrategyRunner:
             self._braked_at = risk
 
     def step(self, mt5):
+        import pandas as pd
         from fxbot.backtest import route_morning
         self._apply_news()
         since = self.last_ts.to_pydatetime() if self.last_ts is not None else self.day_start_utc
@@ -1011,20 +1151,26 @@ class StrategyRunner:
         broker = self.broker
         new = bars[bars.index > self.last_ts] if self.last_ts is not None else bars
         had_pos = broker.position() is not None
+        self.real_broker.retry_close()              # an exit the broker refused last time
         self._apply_cash(mt5)
         if len(new):
             live_spread = broker.current_spread_pips()
             self.risk.quote_to_account = self.real_broker.quote_to_account()
             self._apply_risk_brake()
+        now, tf = _utcnow(), pd.Timedelta(self.cfg["data"]["timeframe"])
+        late_broker = _LateBarBroker(broker, self.label)
         for k, bar in enumerate(new.itertuples()):
             day, lmin = _london_local(bar.Index.to_pydatetime())
             if day != self.cur_day:
                 self.cur_day = day
-                self.risk.new_day(broker.equity())
+                self._new_day(day)
             if k == len(new) - 1:
                 # Size the newest bar's order on the actual live spread
                 bar = bar._replace(spread_pips=max(bar.spread_pips, live_spread))
-            self.fired_day = route_morning(self.morning, bar, day, lmin, broker, self.risk,
+            late_broker.bar_close = bar.Index + tf
+            late = (now - late_broker.bar_close).total_seconds() > MAX_ENTRY_DELAY_S
+            self.fired_day = route_morning(self.morning, bar, day, lmin,
+                                           late_broker if late else broker, self.risk,
                                            self.fired_day, self.slot_limit)
             self.last_ts = bar.Index
             self._collect_skips(day)

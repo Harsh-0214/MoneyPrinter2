@@ -29,7 +29,8 @@ def trailing_losses(pnls):
 def closed_pnls(mt5, magic, symbol=None, days=180):
     """Results of this strategy's closed trades in MT5's history, oldest first."""
     now = datetime.now(timezone.utc)
-    deals = mt5.history_deals_get(now - timedelta(days=days), now) or []
+    # + 2 days: MT5 stamps deals in server time, 2-3 h ahead of UTC
+    deals = mt5.history_deals_get(now - timedelta(days=days), now + timedelta(days=2)) or []
     by_pos = {}
     for d in deals:
         if d.magic == magic and (symbol is None or d.symbol == symbol):

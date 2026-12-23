@@ -1,7 +1,9 @@
 """Phone commands: lock-file detection and command dispatch (no network, no processes)."""
-import msvcrt
+import pytest
 
-import telegram_control as tc
+msvcrt = pytest.importorskip("msvcrt")          # Windows only
+
+import telegram_control as tc  # noqa: E402
 
 
 def test_bot_running_follows_the_lock(tmp_path, monkeypatch):
