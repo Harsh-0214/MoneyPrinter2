@@ -90,5 +90,6 @@ def set_active(name, path="config.yaml"):
     new, n = re.subn(r"(?m)^risk_profile:[ \t]*\S+", f"risk_profile: {name}", text, count=1)
     if n != 1:
         raise ValueError("config.yaml has no top-level 'risk_profile:' line")
-    path.write_text(new, encoding="utf-8")
+    from .safefile import write_text
+    write_text(path, new)               # a power cut must never leave half a config.yaml
     return old

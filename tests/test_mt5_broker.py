@@ -18,7 +18,15 @@ mt5_mock.ORDER_FILLING_RETURN = 2
 sys.modules["MetaTrader5"] = mt5_mock
 
 from fxbot.brokers.base import Order  # noqa: E402
+from fxbot.brokers import mt5_broker as _broker_module  # noqa: E402
 from fxbot.brokers.mt5_broker import MT5Broker  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _fake_mt5(monkeypatch):
+    """Whichever test file imported the broker first, these tests never reach the real MetaTrader."""
+    monkeypatch.setattr(_broker_module, "mt5", mt5_mock)
+
 
 CFG = {
     "live": {"symbol": "EURUSD", "server_tz": "Europe/Helsinki", "magic": 12345},
@@ -213,5 +221,7 @@ def test_hands_off_tickets_are_invisible_to_the_bot(tmp_path, monkeypatch):
     other = SimpleNamespace(ticket=333, magic=999, time_msc=0)
     mt5_mock.positions_get.return_value = [manual, mine, other]
     assert [p.ticket for p in broker._my_positions()] == [222]
-    f.write_text("not json")                                  # unreadable -> nothing is hands-off
+    f.write_text("not json")                                  # damaged -> still hands off (last list)
+    assert [p.ticket for p in broker._my_positions()] == [222]
+    f.unlink()                                                # deleted on purpose -> nothing is hands-off
     assert [p.ticket for p in broker._my_positions()] == [111, 222]

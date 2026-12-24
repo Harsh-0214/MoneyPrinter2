@@ -11,3 +11,5 @@ def _no_live_peak_file(tmp_path, monkeypatch):
     except Exception:
         return
     monkeypatch.setattr(run_live.DrawdownBreaker, "STATE", tmp_path / "peak_equity.json")
+    from fxbot import daystart
+    monkeypatch.setattr(daystart, "STATE", tmp_path / "day_start.json")

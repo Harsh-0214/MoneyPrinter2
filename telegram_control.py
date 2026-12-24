@@ -43,10 +43,11 @@ def bot_running(pair, name=None):
 
 
 def last_activity(pair, name=None):
-    """Time and text of the bot's last log line today, or None."""
-    p = ROOT / account.log_dir(name) / f"live_{pair}_{datetime.now():%Y%m%d}.log"
-    if not p.exists():
+    """Time of the bot's last log line (its newest log file, whichever day that is from), or None."""
+    files = sorted((ROOT / account.log_dir(name)).glob(f"live_{pair}_[0-9]*.log"))
+    if not files:
         return None
+    p = files[-1]
     try:
         with open(p, "rb") as f:
             f.seek(0, 2)
@@ -55,6 +56,15 @@ def last_activity(pair, name=None):
         return lines[-1][:19] if lines else None
     except OSError:
         return None
+
+
+def _when(stamp):
+    """'14:05' for today, 'Dec 23 14:05' for an older log line (a bot that has gone quiet)."""
+    today = stamp[:10] == f"{datetime.now():%Y-%m-%d}"
+    try:
+        return stamp[11:16] if today else f"{datetime.fromisoformat(stamp):%b %d %H:%M}"
+    except ValueError:
+        return stamp
 
 
 def mt5_running():
@@ -100,7 +110,7 @@ def status_text():
         for m in MARKETS:
             on = bot_running(m, name)
             la = last_activity(m, name)
-            lines.append(f"{'ON ' if on else 'OFF'} {m}" + (f" - last activity {la[11:16]}" if on and la else ""))
+            lines.append(f"{'ON ' if on else 'OFF'} {m}" + (f" - last activity {_when(la)}" if on and la else ""))
         eq, pos = account_and_positions(name)
         lines.append(eq)
         lines.append("Open trades: " + ("none" if not pos else ""))

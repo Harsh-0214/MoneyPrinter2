@@ -1101,3 +1101,41 @@ Before each entry: if every open trade and the new one hit their stops, equity /
 
 Adopted 105% (small cushion over the 100% stop-out for slippage / spreads): almost no cost; the
 end balances are path-dependent (one shrunk or skipped trade changes the compounding after it).
+
+## Dec 24 2026 - Drops with open trades counted (`research/run_open_drawdown.py`)
+
+`run_portfolio.replay` books P/L at the exit, so its peak and brake only see closed trades; the live
+bot measures both on equity, open trades included. Same cached trades, one continuous run 2021 to
+Nov 2026 from 50,000 (SPX500 open P/L not marked; no daily loss limit or all-stops margin floor):
+
+| Profile | Avg month, brake on closed trades | Avg month, brake on equity (live) | Worst drop (live) | Time > 12% / 20% down |
+|---|---|---|---|---|
+| classic | 6.73% | 6.07% | -21.2% | 22% / 2% |
+| sweet80 | 7.86% | 5.83% | -20.9% | 26% / 2% |
+| aggressive | 8.76% | 7.86% | -28.4% | 35% / 11% |
+| aggressive_max (in use) | 9.19% | 8.40% | -28.7% | 36% / 13% |
+
+The live brake comes on earlier than the tests assumed (gold gives back open profit), which costs
+0.7-2.0% a month. sweet80 no longer beats classic. No setting changed.
+
+## Dec 24 2026 - Second look at the rejected strategies, plus new ideas: nothing added
+
+595 new variants, rules fixed before testing, 2024-26 hidden until a final exam, real costs. Index and
+commodity data are public prices with estimated spreads.
+
+| Search | Variants | Result |
+|---|---|---|
+| Rejected families retested (30 families) | 199 | 1 near miss, 1 failed exam |
+| New ideas (16 families) | 127 | 1 failed exam (gold before US holidays) |
+| Combining rejects (votes, baskets, pairs, walk-forward, ridge, filters) | 269 | none passed the screen |
+
+Nothing survived the correction for the number of tries.
+- **Near miss: RSI-2 below 5 above the 100-day average, buy only, 10 indices.** +0.05 to +0.10R in every
+  period, but ~1.6R a year, and t falls to 0.8 at double cost. On the full 2021-26 account at 3% risk:
+  8.17% -> 7.87% a month, worst drop -27.7% -> -28.1%. US indices only gives 8.59%, picked in hindsight.
+- **Skip a live trade against the daily FVG state (20 days):** better 2021-23, but 5, 10, 30 and 40 days show
+  nothing. Not used.
+- Not testable here: 1-minute, intraday index, COT, carry, news and single-stock ideas.
+- Test-kit flaws found: trades open at the end were dropped, same-bar reversals were skipped, and monthly
+  systems could trade every second month. Affected runs were redone, except same-bar reversals in the
+  new-ideas trend basket. No verdict changed.

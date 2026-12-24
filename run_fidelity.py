@@ -21,6 +21,7 @@ Writes results/fidelity_<date>.csv.
 import argparse
 import glob
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -127,6 +128,7 @@ def main():
     ap.add_argument("--since", help="UTC date, overrides --days")
     ap.add_argument("--tol-r", type=float, default=0.15, help="allowed live-vs-backtest R gap")
     ap.add_argument("--telegram", action="store_true")
+    ap.add_argument("--tries", type=int, default=10, help="tries to reach MetaTrader, a minute apart")
     a = ap.parse_args()
     from fxbot.profiles import load_config
     cfg = load_config(a.config)
@@ -137,8 +139,21 @@ def main():
     import MetaTrader5 as mt5
     from run_report import live_trades
     from fxbot import account
-    if not account.initialize(mt5):                     # FXBOT_ACCOUNT picks the terminal
-        raise SystemExit(f"MT5 initialize failed: {mt5.last_error()} (is MetaTrader 5 open?)")
+    for i in range(a.tries):                            # Saturday mornings the broker is often down
+        if account.initialize(mt5):                     # FXBOT_ACCOUNT picks the terminal
+            break
+        print(f"MT5 initialize failed: {mt5.last_error()} (try {i + 1} of {a.tries})", flush=True)
+        if i + 1 < a.tries:
+            time.sleep(60)
+    else:
+        why = f"MetaTrader did not connect ({mt5.last_error()})"
+        if a.telegram:                                  # Dec 19 2026: it failed and nobody was told
+            try:
+                send_telegram(f"The weekly live-vs-backtest check did NOT run: {why}. "
+                              f"Run it later: python run_fidelity.py --days {a.days} --telegram")
+            except Exception as e:
+                print(f"Telegram send failed: {e}")
+        raise SystemExit(why)
     live = live_trades(mt5, cfg, since)
     mt5.shutdown()
     if live.empty:

@@ -79,7 +79,8 @@ class NarratingBroker:
         if self.open_risk_fn is not None:
             try:
                 used = self.open_risk_fn()
-                cap = f" (limit {self.risk_cap:,.0f})" if self.risk_cap else ""
+                limit = self.risk_cap() if callable(self.risk_cap) else self.risk_cap
+                cap = f" (limit {limit:,.0f})" if limit else ""
                 say("Safety checks passed: daily loss OK, no blocking news, %s %s already at risk%s.",
                     f"{used:,.0f}", self.currency, cap)
             except Exception:

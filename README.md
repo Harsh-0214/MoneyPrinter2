@@ -60,6 +60,8 @@ Reshuffling the 2021–25 trades 1,000 ways: typical +7.2% a month, unlucky (1 i
 a 1-in-100 worst drop of −31% and the deepest −32%. From $5,000 (minimum lot sizes modelled):
 2021–23 → $83.5k, 2024–25 → $47.8k, 2026 → $23.1k (`research/run_small_account.py`).
 
+- **These drops count closed trades only.** With open trades counted, as the live bot does, one continuous
+  2021-26 run gives +8.4% a month and a worst drop of −28.7% (`research/run_open_drawdown.py`).
 - **Plan on about half the test numbers.** Real fills, delays and market changes are messier than the past.
 - **Drops of 20–30% from the peak will happen.** That is normal for this system, not a sign it is broken.
 - **About half of all trades lose.** It makes money because winners are bigger than losers.
@@ -93,7 +95,7 @@ a 1-in-100 worst drop of −31% and the deepest −32%. From $5,000 (minimum lot
 
 | I want to... | Do this |
 |---|---|
-| **Start the bots** | Double-click `start_bots.bat`. It opens MetaTrader, one window per market (4) and the Telegram listener. |
+| **Start the bots** | Double-click `start_bots.bat`. It opens MetaTrader, one window per market (5) and the Telegram listener. |
 | **Stop the bots** | Double-click `stop_bots.bat`. Open trades stay open; their stops still protect them. |
 | **See what a bot is thinking** | Its window explains itself in plain sentences ("waiting for...", "wants to BUY because..."). |
 | **See why it didn't trade** | Lines like `GBPUSD London did not trade: price broke above the overnight range, but the 50-day trend is DOWN, so it only sells today.` |
@@ -218,11 +220,13 @@ so several can hold trades at once.
 ### Position sizing and limits
 - `units = equity × risk% / (stop distance × USD→CAD)`, sized on the real equity (`live.equity_cap: null`),
   converted with MT5's own rate. Gold units are ounces.
-- Risk brake `live.risk_brake` [8→2%, 15→1%, 20→0.5%], circuit breaker `live.max_drawdown_pct` 28
+- Risk brake `live.risk_brake` [12→3%, 20→1.5%, 25→0.75%], circuit breaker `live.max_drawdown_pct` 40
   (peak in `data/state/peak_equity.json`; delete to resume after investigating).
-- `live.max_open_risk_pct` 12 (stops at or past entry count as zero), `live.max_margin_used_pct` 70
-  (broker margin: FX 5%, gold 22%), `risk.max_daily_loss_pct` 6, `risk.max_leverage` 14,
+- `live.max_open_risk_pct` 25 (stops at or past entry count as zero), `live.max_margin_used_pct` 85
+  (broker margin: FX 5%, gold 22%), `risk.max_daily_loss_pct` 9 (day start kept in
+  `data/state/day_start.json`, so a restart does not reset it), `risk.max_leverage` 20,
   `live.max_spread_mult` 2.5, news blackout ±30 min.
+- The numbers in this list are the `aggressive_max` profile's; other profiles are in `config.yaml`.
 - USDJPY trades are often capped near 2.4% risk by the leverage and margin limits (the backtest models this).
 
 ## Setup from a fresh clone

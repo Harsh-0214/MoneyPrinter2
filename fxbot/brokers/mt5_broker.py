@@ -5,8 +5,9 @@ cfg["live"] fields required:
     server_tz   : str  — broker server timezone, e.g. "Europe/Helsinki"
     magic       : int  — unique magic number so the bot only manages its own orders
 """
+import logging
 import os
-from datetime import datetime, timezone
+import time
 from typing import List, Optional
 
 import pandas as pd
@@ -21,6 +22,9 @@ from .base import LOT, Broker, Order, Position, Trade
 from ..data import server_ts_to_utc
 
 PIP = 0.0001  # EUR/USD
+DONE_PARTIAL = 10010      # TRADE_RETCODE_DONE_PARTIAL: part of the volume was filled
+MARKET_CLOSED = 10018     # TRADE_RETCODE_MARKET_CLOSED
+CLOSE_TRIES, CLOSE_WAIT_S = 3, 1.0
 
 
 
@@ -29,16 +33,30 @@ from .. import account as _account
 MANUAL_FILE = str(_account.state_dir() / "manual_tickets.json")   # per account (demo / live)
 
 
+_hands_off = {}         # last list read, by file
+
+
 def manual_tickets(path=None):
     """Tickets the user manages by hand: the bots ignore them completely (no stop moves, no exits,
-    no catch-up close). A JSON list of ticket numbers; missing/unreadable file = none.
+    no catch-up close). A JSON list of ticket numbers; missing file = none.
+    A file that is there but can't be read is NOT "none" (the bot would take over the user's trade):
+    the last list read is kept, and with none read yet this raises, so the bot waits and tries again.
     Dec 14 2026: the user took over SPX500 ticket 14657974."""
     import json
-    try:
-        with open(path or MANUAL_FILE) as f:
-            return {int(t) for t in json.load(f)}
-    except Exception:
-        return set()
+    path = str(path or MANUAL_FILE)
+    for i in range(5):
+        try:
+            with open(path) as f:
+                _hands_off[path] = {int(t) for t in json.load(f)}
+            return set(_hands_off[path])
+        except FileNotFoundError:
+            return set()
+        except Exception as e:
+            err = e
+            time.sleep(0.05)
+    if path in _hands_off:
+        return set(_hands_off[path])
+    raise RuntimeError(f"can't read the list of hand-managed trades ({path}): {err}")
 
 
 def _units(x):
@@ -66,6 +84,7 @@ class MT5Broker(Broker):
             cfg["costs"].get("commission_per_lot_per_side", 0.0)
         )
         self._logger = logger
+        self.close_pending = None        # (reason, entry time) of a close the broker rejected
 
         path = os.environ.get("MT5_TERMINAL_PATH")
         if os.environ.get("MT5_LOGIN"):
@@ -107,7 +126,10 @@ class MT5Broker(Broker):
     # ------------------------------------------------------------------
 
     def equity(self) -> float:
-        return mt5.account_info().equity
+        acct = mt5.account_info()
+        if acct is None:
+            raise RuntimeError(f"MT5 gave no account data: {mt5.last_error()}")
+        return acct.equity
 
     def position(self) -> Optional[Position]:
         for p in self._my_positions():
@@ -169,14 +191,8 @@ class MT5Broker(Broker):
             self.current_spread_pips(),
         )
 
-        result = mt5.order_send(request)
-        if result.retcode != mt5.TRADE_RETCODE_DONE:
-            self._logger.error(
-                "order_send failed: retcode=%d '%s' | last_error=%s",
-                result.retcode,
-                result.comment,
-                mt5.last_error(),
-            )
+        result = self._send(request, "order_send")
+        if result is None:
             return False
 
         self._logger.info(
@@ -187,7 +203,58 @@ class MT5Broker(Broker):
         )
         return True
 
+    def _send(self, request, what, quiet=False):
+        """order_send: the result if the broker carried it out (fully or partly), else None, logged.
+        MT5 can also return None itself (no connection), which used to crash the bot."""
+        result = mt5.order_send(request)
+        if result is not None and result.retcode in (mt5.TRADE_RETCODE_DONE, DONE_PARTIAL):
+            if result.retcode == DONE_PARTIAL:
+                self._logger.warning("%s: only partly filled (%s)", what, result.comment)
+            return result
+        self._last_retcode = getattr(result, "retcode", None)
+        # retries of a close that was already reported go to the log file only, not the phone
+        level = logging.WARNING if quiet else logging.ERROR
+        self._logger.log(level, "%s failed: retcode=%s '%s' | last_error=%s", what,
+                           getattr(result, "retcode", None), getattr(result, "comment", "no answer"),
+                           mt5.last_error())
+        return None
+
     def close_position(self, reason: str = "manual") -> None:
+        """Close the open trade. Rejected (price moved, broker busy): up to CLOSE_TRIES tries at a
+        fresh price, then `close_pending` stays set and retry_close() tries again at every poll.
+        The daily strategies ask for their exit once a day, so one rejection used to mean holding
+        the trade another day."""
+        pos = self.position()
+        if pos is None:
+            self.close_pending = None
+            return
+        again = self.close_pending is not None
+        self.close_pending = (reason, pos.entry_time)
+        for i in range(CLOSE_TRIES):
+            if i:
+                time.sleep(CLOSE_WAIT_S)
+            self._last_retcode = None
+            self._try_close(reason, quiet=again or i > 0)
+            if self.position() is None:
+                self.close_pending = None
+                return
+            if self._last_retcode == MARKET_CLOSED:
+                break
+        self._logger.log(logging.WARNING if again else logging.ERROR, "close_position: trade still open after %d tries (%s); trying again at the "
+                           "next poll. Its stop stays at the broker.", i + 1, reason)
+
+    def retry_close(self) -> None:
+        """Called every poll: finish a close the broker rejected earlier (same trade only)."""
+        if not self.close_pending:
+            return
+        reason, opened = self.close_pending
+        pos = self.position()
+        if pos is None or pos.entry_time != opened:
+            self.close_pending = None
+            return
+        self.close_position(reason)
+
+    def _try_close(self, reason, quiet=False):
         pos = self.position()
         if pos is None:
             return
@@ -225,15 +292,8 @@ class MT5Broker(Broker):
         }
 
         self._logger.info("Closing position: reason=%s price=%.5f", reason, price)
-        result = mt5.order_send(request)
-        if result.retcode != mt5.TRADE_RETCODE_DONE:
-            self._logger.error(
-                "close_position failed: retcode=%d '%s' | last_error=%s",
-                result.retcode,
-                result.comment,
-                mt5.last_error(),
-            )
-        else:
+        result = self._send(request, "close_position", quiet)
+        if result is not None:
             self._logger.info(
                 "Position closed: ticket=%d fill_price=%.5f", result.order, result.price
             )
@@ -259,12 +319,7 @@ class MT5Broker(Broker):
             "tp": new_tp or 0.0,
             "position": ticket,
         }
-        result = mt5.order_send(request)
-        if result.retcode != mt5.TRADE_RETCODE_DONE:
-            self._logger.error(
-                "update_stop failed: retcode=%d '%s'", result.retcode, result.comment
-            )
-        else:
+        if self._send(request, "update_stop") is not None:
             self._logger.info("Stop moved to %.5f%s", new_stop_price,
                               f", target moved to {new_tp:.5f}" if take_profit is not None else "")
 
@@ -304,22 +359,12 @@ class MT5Broker(Broker):
 
     @property
     def trades(self) -> List[Trade]:
-        """Today's closed trades built from MT5 deal history, filtered by magic."""
-        today = datetime.now(timezone.utc).replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
-        deals = mt5.history_deals_get(today, datetime.now(timezone.utc))
-        if not deals:
-            return []
-
-        by_pos: dict = {}
-        for d in deals:
-            if d.magic != self._magic:
-                continue
-            by_pos.setdefault(d.position_id, []).append(d)
+        """This bot's closed trades from MT5's deal history (oldest first).
+        Includes trades closed by hand (fxbot/history.py)."""
+        from ..history import deals_pnl, own_positions
 
         result = []
-        for _, ds in by_pos.items():
+        for ds in own_positions(mt5, {self._magic}, self._symbol):
             entry = next((d for d in ds if d.entry == mt5.DEAL_ENTRY_IN), None)
             exits = [d for d in ds if d.entry == mt5.DEAL_ENTRY_OUT]
             if entry is None or not exits:
@@ -329,7 +374,7 @@ class MT5Broker(Broker):
             side = 1 if entry.type == mt5.DEAL_TYPE_BUY else -1
             units = _units(entry.volume * self._contract())
             total_commission = sum(d.commission for d in ds)
-            total_pnl = sum(d.profit for d in ds) + total_commission
+            total_pnl = deals_pnl(ds)
 
             # r_multiple: MT5 deals don't store the original SL price, so we
             # approximate using the actual risk taken (entry -> exit distance).
@@ -342,9 +387,9 @@ class MT5Broker(Broker):
                 Trade(
                     side=side,
                     units=units,
-                    entry_time=pd.Timestamp(entry.time, unit="s", tz="UTC"),
+                    entry_time=server_ts_to_utc([entry.time])[0],
                     entry_price=entry.price,
-                    exit_time=pd.Timestamp(exit_deal.time, unit="s", tz="UTC"),
+                    exit_time=server_ts_to_utc([exit_deal.time])[0],
                     exit_price=exit_deal.price,
                     pnl=total_pnl,
                     commission=total_commission,
@@ -354,7 +399,7 @@ class MT5Broker(Broker):
                 )
             )
 
-        return result
+        return sorted(result, key=lambda t: t.exit_time)
 
     def shutdown(self) -> None:
         mt5.shutdown()
@@ -367,7 +412,10 @@ class MT5Broker(Broker):
     def _my_positions(self):
         """This bot's open positions on this symbol, oldest first."""
         hands_off = manual_tickets()
-        ps = [p for p in (mt5.positions_get(symbol=self._symbol) or [])
+        ps = mt5.positions_get(symbol=self._symbol)
+        if ps is None:              # an error, not "no trades": acting on it could open a second trade
+            raise RuntimeError(f"MT5 gave no position list for {self._symbol}: {mt5.last_error()}")
+        ps = [p for p in ps
               if p.magic == self._magic and p.ticket not in hands_off]
         return sorted(ps, key=lambda p: p.time_msc)
 

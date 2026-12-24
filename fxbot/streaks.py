@@ -10,7 +10,6 @@ brake: avg month 4.06 -> 4.02 / 6.54 -> 6.56 / 7.04 -> 6.76 (2021-23 / 2024-25 /
 -17.2 -> -16.0 / -19.7 -> -19.6 / -8.5 -> -7.3. Slightly smoother, slightly less money: off by default.
 """
 import os
-from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
@@ -28,19 +27,13 @@ def trailing_losses(pnls):
 
 def closed_pnls(mt5, magic, symbol=None, days=180):
     """Results of this strategy's closed trades in MT5's history, oldest first."""
-    now = datetime.now(timezone.utc)
-    deals = mt5.history_deals_get(now - timedelta(days=days), now) or []
-    by_pos = {}
-    for d in deals:
-        if d.magic == magic and (symbol is None or d.symbol == symbol):
-            by_pos.setdefault(d.position_id, []).append(d)
+    from .history import deals_pnl, own_positions
     out = []
-    for ds in by_pos.values():
+    for ds in own_positions(mt5, {magic}, symbol, days):
         exits = [d for d in ds if d.entry == mt5.DEAL_ENTRY_OUT]
         if not exits:
             continue
-        pnl = sum(d.profit + d.commission + getattr(d, "swap", 0.0) for d in ds)
-        out.append((max(d.time for d in exits), pnl))
+        out.append((max(d.time for d in exits), deals_pnl(ds)))
     return [p for _, p in sorted(out)]
 
 
