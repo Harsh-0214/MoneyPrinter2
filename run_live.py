@@ -1357,7 +1357,18 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
                     cfg["risk"].get("news_blackout_minutes", 30), "/".join(curr or ["all"]))
     market_magics = {r.unit["magic"] for r in runners}
 
-    from fxbot import notify, outage
+    from fxbot import market_hours, notify, outage
+    watch, stall_guard = market_hours.MarketWatch(pair), market_hours.StallGuard()
+
+    def _say_market(force=False):
+        """MARKET OPEN / MARKET CLOSED in the terminal. Information only: never stops trading."""
+        try:
+            line = watch.line(market_hours.last_quote(mt5, symbol), datetime.now(timezone.utc), force)
+            if line:
+                narrate.say("%s", line)
+        except Exception as e:
+            log.warning("market open/closed line failed: %s", e)
+
     failures = 0
     in_outage = False
     while True:
@@ -1473,6 +1484,7 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
             if in_outage or back:
                 narrate.say("The broker connection is back. Trading again.")
             in_outage = False
+            _say_market(force=True)
             while True:
                 _sleep_to_next_bar()
                 if not outage.connected(mt5):   # lost the broker: wait quietly (see except below)
@@ -1484,6 +1496,7 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
                 log.info("Poll %s London | spread %.1f pips | open: %s | equity %.2f",
                          datetime.now(timezone.utc).astimezone(LONDON).strftime("%H:%M"),
                          b.current_spread_pips(), ", ".join(open_now) or "none", b.equity())
+                _say_market()
                 # Terminal: what changed, or one short line for a quiet candle
                 if any(getattr(r, "new_bars", 0) for r in runners):
                     try:                            # what MetaTrader just gave the bot
@@ -1509,7 +1522,8 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
                 # Watchdog: market open but no new candles for far too long -> reconnect
                 now = datetime.now(timezone.utc)
                 for r in runners:
-                    if stalled(r.last_ts, r.cfg["data"]["timeframe"], now):
+                    if stalled(r.last_ts, r.cfg["data"]["timeframe"], now) and stall_guard.should_reconnect(
+                            market_hours.last_quote(mt5, r.symbol), now):
                         narrate.say("No new candles from MT5 for %s; reconnecting.", r.label)
                         raise RuntimeError(f"stalled: no new {r.cfg['data']['timeframe']} bars since "
                                            f"{r.last_ts} for {r.label}")
@@ -1518,6 +1532,7 @@ def run(cfg, pair="EURUSD", dry_run=False, allow_live=False, sleeve=None):
 
         except KeyboardInterrupt:
             log.info("Bot stopped cleanly.")
+            narrate.say("BOT STOPPED: %s is no longer being watched. Open trades keep their stops.", pair)
             try:
                 mt5.shutdown()
             except Exception:
