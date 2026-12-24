@@ -54,7 +54,7 @@ bad day (docs/RESEARCH_LOG.md, Dec 4 2026).
 | Setting | Value | Key |
 |---|---|---|
 | Risk per trade | 6% of equity (S&P 500: 3%) | `risk_profile` (see above) |
-| Risk brake | 3% / 1.5% / 0.75% at −12 / −20 / −25% | `live.risk_brake` |
+| Risk brake | 3% / 1.5% / 0.75% at −12 / −20 / −25%, closed trades only | `live.risk_brake`, `live.brake_basis` |
 | Emergency stop | no new trades at −40% | `live.max_drawdown_pct` |
 | Open risk / margin caps | 25% / 85% | `live.max_open_risk_pct`, `live.max_margin_used_pct` |
 | Daily loss limit | 9% | `risk.max_daily_loss_pct` |

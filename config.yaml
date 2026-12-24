@@ -503,6 +503,10 @@ live:
                              #   (FOREX.com stops out at 100% margin level, margin call at 120%)
   max_spread_mult: 2.5       # skip a new entry if the live spread > 2.5x the pair's normal spread_pips
                              #   (EURUSD 3.5 pips, GBPUSD 5.0, gold $2.00)
+  brake_basis: closed        # what the risk brake counts: closed = closed trades only (Dec 24 2026),
+                             #   equity = open trades too (before). Full 2021-26 run: 8.40 -> 8.92%/month,
+                             #   worst drop -28.7 -> -29.7% (research/run_brake_basis.py). The emergency
+                             #   stop (max_drawdown_pct) always counts open trades.
   risk_brake:                # smaller trades while the account is below its peak (% of equity_cap):
     - [12, 3.0]              #   12% down -> 3% risk per trade   (Dec 4 2026 "loose" brake; was
     - [20, 1.5]              #   20% down -> 1.5%                  8/15/20% -> 2/1/0.5%)

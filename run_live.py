@@ -492,13 +492,16 @@ class DrawdownBreaker:
         - another account logged in (e.g. demo -> live): the peak starts again from its equity;
         - deposits/withdrawals not applied yet: the peak is rescaled with the account
           (fxbot/cashflow.py), so moving money never looks like a gain or a loss;
-        - a new high: the peak moves up."""
+        - a new high: the peak moves up.
+        The highest closed-trades balance ("balance_peak", for live.brake_basis: closed) is kept the
+        same way. A file without one starts it at the equity peak: a little high, so never looser."""
         from fxbot import cashflow, narrate
         acct = mt5.account_info()                       # equity first, then the deals
         if acct is None:
             return None
         deals = cashflow.cash_deals(mt5)
         login, equity = getattr(acct, "login", None), float(acct.equity)
+        balance = getattr(acct, "balance", None)
         fresh, old_peak = {}, None
         with cls._lock():
             st = cls._load()
@@ -511,6 +514,8 @@ class DrawdownBreaker:
                 st = None
             if st is None:
                 st = {"peak": equity, "at": datetime.now().isoformat()}
+                if balance is not None:
+                    st["balance_peak"] = float(balance)
                 if deals is not None:
                     st["cash_seen"] = sorted(deals)     # money already in: part of this peak
             elif deals is not None:
@@ -522,9 +527,14 @@ class DrawdownBreaker:
                     if fresh:
                         old_peak = st["peak"]
                         st["peak"] = cashflow.rescale(old_peak, equity, sum(fresh.values()))
+                        if balance is not None and "balance_peak" in st:
+                            st["balance_peak"] = cashflow.rescale(st["balance_peak"], float(balance),
+                                                                  sum(fresh.values()))
                         st["cash_seen"] = sorted(seen | set(fresh))
             if equity > st["peak"]:
                 st["peak"], st["at"] = equity, datetime.now().isoformat()
+            if balance is not None:
+                st["balance_peak"] = max(float(st.get("balance_peak", st["peak"])), float(balance))
             if login is not None:
                 st["login"] = login
             if st != stored:
@@ -586,6 +596,22 @@ def account_drawdown_pct(mt5, base, compounding=False):
     if acct is None or peak is None or not base:
         return 0.0
     return max(0.0, (peak - acct.equity) / float(peak if compounding else base) * 100)
+
+
+def brake_drawdown_pct(mt5, base, compounding=False, basis="equity"):
+    """The drop the risk brake looks at. "equity": open trades count. "closed": only closed trades
+    do (balance below its own peak), so open profit that shrinks doesn't cut risk, and neither does
+    an open loss until it is closed. The emergency stop always uses account_drawdown_pct (equity)."""
+    if basis != "closed":
+        return account_drawdown_pct(mt5, base, compounding)
+    DrawdownBreaker.refresh(mt5)
+    acct, st = mt5.account_info(), DrawdownBreaker._load()
+    if acct is None or not st or not base:
+        return 0.0
+    if st.get("balance_peak") is None:
+        return account_drawdown_pct(mt5, base, compounding)
+    peak = st["balance_peak"]
+    return max(0.0, (peak - acct.balance) / float(peak if compounding else base) * 100)
 
 
 def market_open(now_utc):
@@ -1160,7 +1186,9 @@ class StrategyRunner:
         if not self._brake:
             self.risk.risk_pct = base
             return
-        dd = account_drawdown_pct(self._mt5, self._base, compounding=not self.cfg["live"].get("equity_cap"))
+        live = self.cfg["live"]
+        dd = brake_drawdown_pct(self._mt5, self._base, compounding=not live.get("equity_cap"),
+                                basis=live.get("brake_basis", "equity"))
         self.risk.risk_pct = brake_risk(base, dd, self._brake)     # streak size (if on) + account brake
         risk = brake_risk(self._base_risk, dd, self._brake)        # account brake alone: what's narrated
         if risk != self._braked_at:

@@ -60,8 +60,8 @@ Reshuffling the 2021–25 trades 1,000 ways: typical +7.2% a month, unlucky (1 i
 a 1-in-100 worst drop of −31% and the deepest −32%. From $5,000 (minimum lot sizes modelled):
 2021–23 → $83.5k, 2024–25 → $47.8k, 2026 → $23.1k (`research/run_small_account.py`).
 
-- **These drops count closed trades only.** With open trades counted, as the live bot does, one continuous
-  2021-26 run gives +8.4% a month and a worst drop of −28.7% (`research/run_open_drawdown.py`).
+- **These drops count closed trades only.** With open trades counted, one continuous 2021-26 run with the
+  live brake gives +8.9% a month and a worst drop of −29.7% (`research/run_brake_basis.py`).
 - **Plan on about half the test numbers.** Real fills, delays and market changes are messier than the past.
 - **Drops of 20–30% from the peak will happen.** That is normal for this system, not a sign it is broken.
 - **About half of all trades lose.** It makes money because winners are bigger than losers.
@@ -77,7 +77,8 @@ a 1-in-100 worst drop of −31% and the deepest −32%. From $5,000 (minimum lot
   sweet80, aggressive or aggressive_max (in use). The numbers below are aggressive_max.
 - **6% of the account at risk per trade** (S&P 500: 3%) if the stop is hit.
 - **Risk brake:** 12% below the peak, trades shrink to 3% risk; 20% below, to 1.5%; 25% below, to 0.75%.
-- **Emergency stop:** 40% below the peak, no new trades at all (never reached in 1,000 reshuffles).
+  It counts closed trades only (`live.brake_basis`).
+- **Emergency stop:** 40% below the peak, open trades included, no new trades at all (never reached in 1,000 reshuffles).
 - **Total open risk** across all bots is capped at 25%, and margin use at 85% of equity. Margin is
   checked when a trade opens; if every open trade hit its stop at once the margin level could fall to
   ~88%, below FOREX.com's 100% stop-out.
@@ -220,7 +221,7 @@ so several can hold trades at once.
 ### Position sizing and limits
 - `units = equity × risk% / (stop distance × USD→CAD)`, sized on the real equity (`live.equity_cap: null`),
   converted with MT5's own rate. Gold units are ounces.
-- Risk brake `live.risk_brake` [12→3%, 20→1.5%, 25→0.75%], circuit breaker `live.max_drawdown_pct` 40
+- Risk brake `live.risk_brake` [12→3%, 20→1.5%, 25→0.75%] on closed trades (`live.brake_basis`), circuit breaker `live.max_drawdown_pct` 40
   (peak in `data/state/peak_equity.json`; delete to resume after investigating).
 - `live.max_open_risk_pct` 25 (stops at or past entry count as zero), `live.max_margin_used_pct` 85
   (broker margin: FX 5%, gold 22%), `risk.max_daily_loss_pct` 9 (day start kept in

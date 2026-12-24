@@ -1139,3 +1139,20 @@ Nothing survived the correction for the number of tries.
 - Test-kit flaws found: trades open at the end were dropped, same-bar reversals were skipped, and monthly
   systems could trade every second month. Affected runs were redone, except same-bar reversals in the
   new-ideas trend basket. No verdict changed.
+
+## Dec 24 2026 - Risk brake on closed trades instead of equity: ADOPTED (`research/run_brake_basis.py`)
+
+One continuous run 2021 to Nov 2026 from 50,000, 870 cached trades, aggressive_max; sizing and the 40%
+emergency stop stay on equity except in "old backtest". Same gaps as run_open_drawdown.py.
+
+| Brake counts | Avg month | Worst drop | Time > 20% down | Trades at reduced risk |
+|---|---|---|---|---|
+| open trades too (before) | 8.40% | -28.7% | 13% | 36% |
+| **closed trades only (now)** | 8.92% | -29.7% | 10% | 24% |
+| old backtest (sizing on balance too) | 9.19% | -29.6% | 8% | 24% |
+| no brake | 6.86% | -40.2% | 30% | 0% |
+
+- 100 reruns without a random 10% of trades: more per month in 94% (typically +0.53%), a deeper drop in 85%
+  (typically 1.7 points); bad-case (1 in 20) worst drop -32.9% vs -29.7%. Part of the gain is simply more risk.
+- Starting the equity brake 2 / 4 / 6 points later: 8.10 / 8.85 / 9.16%, drops -29.1 / -30.9 / -32.5%. Noisy.
+- Setting: `live.brake_basis: closed`; `equity` goes back.
